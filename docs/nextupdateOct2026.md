@@ -1,5 +1,63 @@
 # QT App (DevoProject): plan for the next stage
 
+## ▶ Pick up here (last updated 22 Oct 2026)
+- **Waiting on Roger:** merge the PR from `rogeryeosgit:master` into `NavigatorsTech/DevoProject`
+  (https://github.com/NavigatorsTech/DevoProject/compare/master...rogeryeosgit:DevoProject:master). It deploys 18
+  commits, including **`fe52fe1`, the fix for a live bug** (since 21 Oct, opening or refreshing a journal entry's page
+  directly shows "An error occurred"), Rounds A and B, and the 5s database timeout. After the merge: check the
+  "Deploy via SSH" run log, refresh a journal entry on the live site, open `/api/health`, and look for a new
+  `Server started (qtapp 2.0.0+c55eb23, …)` line in `/home/roger/qtapp-logs/QTApp.log`.
+- **Next work: Phase 1, Round C** (plan editor fixes), see "Phase 1 rounds" below.
+- **Phase 0:** done, except item 1 (struck out by Roger).
+
+## How we work (agreed with Roger)
+- Commit **locally on `master`** on rogerUbuntu (`/home/roger/work/DevoProject`). **Never push to GitHub, open PRs or
+  change remote branches unless Roger explicitly says so in that request.** No feature branches unless he asks.
+- **No Claude attribution** in commits or PRs (no `Co-Authored-By: Claude`, no "Generated with" lines).
+- Production deploys only when Roger merges a PR from `rogeryeosgit:master` into `NavigatorsTech/DevoProject`.
+- Work in **small rounds of small steps**, one commit per step, each tested before the next. **After each round,
+  list the next round's steps in full.**
+- **Confirm a problem exists, and why, before changing code** (e.g. A2 turned out not to be a bug).
+- Testing: `npm run typecheck` and `npm run build`. Then the dev server on this box (localhost:3000, Docker MongoDB),
+  or a production build on port 3100 (`node --env-file=.env .output/server/index.mjs`, with `NUXT_LOG_DIR` outside
+  the repo). Logged-in flows use a **throwaway `navtech-dev-apps` Firebase user** (firebase-admin custom token, plus
+  the session planted in headless Chrome at `/usr/bin/google-chrome`); delete it afterwards. To simulate a database
+  outage without sudo, use a small TCP relay in front of MongoDB and kill it.
+- Diagnostics: `logs/QTApp.log` (error refs, SLOW breakdowns, CLIENT reports). Production log:
+  `/home/roger/qtapp-logs/QTApp.log`.
+
+## Phase 1 rounds (the step-by-step breakdown of Phase 1)
+| Round | Step | Change | Status |
+|---|---|---|---|
+| **A: quick fixes** | A1 | Deleting a plan moves its users to the default plan; the default plan can't be deleted | ✅ `321ab1d` |
+| | A2 | "Plan edit page loads the plan twice" | ✅ dropped: not a bug (ofetch retries a failed GET once) |
+| | A3 | `/api/health` (MongoDB ping, 200/503) | ✅ `b8a0339` |
+| | A4 | Deploy health check uses `/api/health` (30s of retries; falls back to `/` for older versions) | ✅ `5a8443c` |
+| **B: show errors** | B1 | Plan create/update/delete show "Couldn't … (Error ref)" and stay on the page | ✅ `fc0ae8c` |
+| | B2 | Journal delete waits, and only leaves the page on success | ✅ `1868fc8` |
+| | B3 | Shared `useSnackbar()` replaces the copied snackbar code (no visible change) | ✅ `335bcd6` |
+| | extra | Journal entry pages failed when opened directly (live bug since 21 Oct) | ✅ `fe52fe1` |
+| | extra | Dev server reloaded error pages forever (`ignore: ['logs/**']`) | ✅ `cb029d7` |
+| | extra | Database calls fail after 5s (was 30s); first connection retried | ✅ `7d30d7a` |
+| **C: plan editor (NEXT)** | C1 | Month labels no longer depend on the viewer's timezone (`PlanEditor.vue`). Reproduce first with a US-timezone browser. | ⬜ |
+| | C2 | Cancel in the passage picker really undoes the change, and a day's passage can be cleared (`PlanEditor.vue`, `PassagePicker.vue`) | ⬜ |
+| | C3 | The second verse can't come before the first (`PassagePicker.vue`) | ⬜ |
+| **D: security & API safety** | D1 | Malformed IDs return 404, not 500; pages show "not found" instead of the generic error (e.g. a missing journal entry) | ⬜ |
+| | D2 | Cap `limit`, validate `passageReference`, and check the chosen plan exists (3 handlers) | ⬜ |
+| | D3 | Server sets journal entry dates (entries after midnight land on the right day; streaks can't be faked) | ⬜ |
+| | D4 | Security headers (HSTS, anti-framing, …); CSP in report-only first; test on a production build | ⬜ |
+| | D5 | Robustness: bound the token cache; an ESV outage returns a friendly response. Pairs with the board card "friendly 'service temporarily unavailable' screen" (fail fast with a 503, plus a 503 message in `error.vue`) | ⬜ |
+| | D6 | Rate-limit the public passage endpoint (nginx: Roger; or in-app: Claude) | ⬜ |
+| | D7 | Restrict the Firebase API key to the domain, and trim authorised domains (consoles: Roger) | ⬜ |
+| **E: safety net** | E1 | CI on every push to `master`: build, typecheck, audit (`.github/workflows/ci.yml`) | ⬜ |
+| | E2 | `typeCheck` on in `nuxt.config.ts`; type the store state | ⬜ |
+| | E3 | Refresh outdated docs: README setup; Node version and endpoint list in `CLAUDE.md` | ⬜ |
+| | E4 | Fix the `useLayout` and `optimizeDeps` build warnings; local MongoDB to version 8 | ⬜ |
+| | E5 | Android keyboard check of the journal text box on a real phone (Roger) | ⬜ |
+| | E6 | Logged-in flash for stale sessions (low priority) | ⬜ |
+
+The detailed Phase 1 notes further down give the background for these steps.
+
 ## Context
 Roger wants the next round of improvements for **qtapp** (Nuxt 4, live at qt.navigators.tech). The Nuxt 2 → 4
 cutover on 2026-07-23 took 76 commits in July. Since then it's been maintenance only.
