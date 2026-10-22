@@ -6,6 +6,12 @@ Guidance for Claude Code when working in this repository.
 
 **qtapp** — a personal "Quiet Time" (QT) Bible devotional and journaling app, live in production at https://qt.navigators.tech (The Navigators ministry). Built around the **PRESS** method (Pray, Read, Examine, Say it back, Share). Cut over from a ~3-year-old Nuxt 2 codebase to a full Nuxt 4 rewrite on 2026-07-23 — see `docs/migration-plan.md` for the full migration history and cutover runbook.
 
+## Current work: start here
+
+The live plan is **`docs/nextupdateOct2026.md`**. Read its "Pick up here", "How we work" and "Phase 1 rounds"
+sections first: they say what's in progress, what's next, and the agreed way of working (commit locally on
+`master`; push only when Roger explicitly says so; no Claude attribution in commits).
+
 ## Repo topology (important — two remotes, only one deploys)
 
 - **`NavigatorsTech/DevoProject`** — the official org repo. **Its GitHub Actions (`.github/workflows/deploy.yml`) is what actually deploys to production**, with the real `SSH_HOST`/`SSH_USER`/`SSH_KEY`/`SSH_PORT` secrets. Pushing to its `master` triggers a real deploy.
