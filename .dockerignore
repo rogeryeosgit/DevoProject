@@ -1,0 +1,14 @@
+# Keep secrets, local state and build output out of the image build context.
+.git
+.env
+.env.*
+fb-service-account.json
+*.pem
+ecosystem.config.cjs
+node_modules
+.nuxt
+.output
+.data
+logs
+.vscode
+.idea
