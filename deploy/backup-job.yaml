@@ -1,0 +1,74 @@
+# Nightly MongoDB backup for the QT app (see docs/backups.md).
+#
+# Cloud Run Job `qtapp-db-backup` in project qtapp-3b06e, started every night
+# by Cloud Scheduler. It runs the official mongo image's mongodump against the
+# Atlas cluster as the read-only user `qtapp-backup`, and writes one gzipped
+# archive per database to gs://qtapp-3b06e-backups/daily/<SGT date>/<HHMM>/
+# (bucket mounted at /backup; objects are deleted after 30 days by a
+# lifecycle rule).
+# Journal fields stay encrypted in the archives, as they are in the database.
+# Each run gets its own <HHMM> folder: the job's account can add files but not
+# overwrite or delete them, so a retry or a manual run never collides.
+#
+# Apply changes with:
+#   gcloud run jobs replace deploy/backup-job.yaml --project=qtapp-3b06e --region=asia-southeast1
+apiVersion: run.googleapis.com/v1
+kind: Job
+metadata:
+  name: qtapp-db-backup
+  labels:
+    app: qtapp
+spec:
+  template:
+    metadata:
+      annotations:
+        run.googleapis.com/execution-environment: gen2
+    spec:
+      taskCount: 1
+      template:
+        spec:
+          serviceAccountName: qtapp-backup-job@qtapp-3b06e.iam.gserviceaccount.com
+          maxRetries: 1
+          timeoutSeconds: 900
+          containers:
+            - name: mongodump
+              # Matches the cluster's MongoDB major version (8.0).
+              image: docker.io/library/mongo:8.0
+              command: ["bash", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  uri=$(cat /secrets/backup/uri)
+                  # The image has no time zone data; compute the SGT date by hand.
+                  day=$(date -u -d '+8 hours' +%F)
+                  run=$day/$(date -u -d '+8 hours' +%H%M)
+                  out=/backup/daily/$run
+                  mkdir -p "$out"
+                  for db in devoProjDB devoProjDB_staging; do
+                    mongodump --uri="$uri" --db="$db" --archive="/tmp/$db.archive.gz" --gzip --quiet
+                    cp "/tmp/$db.archive.gz" "$out/$db.archive.gz"
+                    echo "BACKUP: $db -> gs://qtapp-3b06e-backups/daily/$run/$db.archive.gz ($(stat -c %s "/tmp/$db.archive.gz") bytes)"
+                  done
+                  echo "BACKUP: done for $run"
+              resources:
+                limits:
+                  cpu: "1"
+                  memory: 512Mi
+              volumeMounts:
+                - name: backups
+                  mountPath: /backup
+                - name: db-uri
+                  mountPath: /secrets/backup
+                  readOnly: true
+          volumes:
+            - name: backups
+              csi:
+                driver: gcsfuse.run.googleapis.com
+                volumeAttributes:
+                  bucketName: qtapp-3b06e-backups
+            - name: db-uri
+              secret:
+                secretName: qtapp-backup-uri
+                items:
+                  - key: latest
+                    path: uri

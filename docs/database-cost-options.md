@@ -109,6 +109,11 @@ harder later.
 
 Zero effort, and automatic backups included. Costs US$96/year.
 
+## Progress
+
+- **29 Nov 2026:** Atlas checks done: project "Devotional" has only the Flex `FirstCluster` (AWS Singapore, MongoDB 8.0), no M0 yet; M0 is offered in AWS `AP_SOUTHEAST_1`; Flex keeps one snapshot a day (06:15 UTC) for 8 days; only `devoProjDB` and `devoProjDB_staging` live on the cluster. Note: the production user `qtappaccess` has `readWriteAnyDatabase`; it only needs `readWrite` on `devoProjDB`.
+- **29 Nov 2026:** our own nightly backup is live and restore-tested (`docs/backups.md`). Next, if Roger decides: the M0 move itself.
+
 ## Recommendation
 
 **Option A** (Atlas M0 free + our own daily backup to Cloud Storage). It gives the same saving as Firestore for a
