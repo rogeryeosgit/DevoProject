@@ -19,9 +19,15 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 //   keep working exactly as before.
 // - Single-writer by design: production runs PM2 fork mode with one instance.
 //   Cluster mode would need one file per process.
+// - On Cloud Run (no lasting disk) the file is off (logDir 'none') and the
+//   console gets one JSON object per line instead (logFormat 'json'), which
+//   Cloud Logging reads as severity + message. The message text is the same
+//   as in the file, including the [REF] prefix, so the same searches work.
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal'
 const LEVEL_RANK: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40, fatal: 50 }
+// Cloud Logging's names for our levels (LogSeverity).
+const SEVERITY: Record<LogLevel, string> = { debug: 'DEBUG', info: 'INFO', warn: 'WARNING', error: 'ERROR', fatal: 'CRITICAL' }
 
 const SGT_OFFSET_MS = 8 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -76,7 +82,8 @@ function describe(arg: unknown, withStack: boolean): string {
 }
 
 export interface FileLoggerOptions {
-  dir: string
+  /** Where QTApp.log goes; null for console only. */
+  dir: string | null
   level: LogLevel
   retentionDays: number
   maxFileBytes: number
@@ -86,6 +93,8 @@ export interface FileLoggerOptions {
   /** Injectable clock, so week rotation/retention can be tested without touching the system clock. */
   now?: () => number
   console?: boolean
+  /** Console layout: the file's text line, or one JSON object per line for Cloud Logging. */
+  format?: 'text' | 'json'
 }
 
 export class FileLogger {
@@ -99,7 +108,8 @@ export class FileLogger {
 
   constructor(private readonly opts: FileLoggerOptions) {
     this.now = opts.now ?? Date.now
-    this.open()
+    if (opts.dir === null) this.disabled = true
+    else this.open()
   }
 
   get level(): LogLevel {
@@ -111,10 +121,12 @@ export class FileLogger {
     const now = this.now()
     const withStack = level === 'fatal' || this.opts.level === 'debug'
     ref ??= this.opts.context?.()
-    const message = args.map(a => describe(a, withStack)).join(' ')
-    const line = `[${formatSgt(now)}] [${level.toUpperCase()}] default - ${ref ? `[${ref}] ` : ''}${message}`
+    const message = `${ref ? `[${ref}] ` : ''}${args.map(a => describe(a, withStack)).join(' ')}`
+    const line = `[${formatSgt(now)}] [${level.toUpperCase()}] default - ${message}`
 
-    if (this.opts.console !== false) {
+    if (this.opts.console !== false && this.opts.format === 'json') {
+      console.log(JSON.stringify({ severity: SEVERITY[level], message, ref, time: new Date(now).toISOString() }))
+    } else if (this.opts.console !== false) {
       if (level === 'debug' || level === 'info') console.log(line)
       else if (level === 'warn') console.warn(line)
       else console.error(line)
@@ -133,7 +145,7 @@ export class FileLogger {
   }
 
   private file(name: string): string {
-    return join(this.opts.dir, name)
+    return join(this.opts.dir!, name)
   }
 
   private writeLine(line: string, level: LogLevel, now: number): void {
@@ -158,7 +170,7 @@ export class FileLogger {
 
   private open(): void {
     try {
-      mkdirSync(this.opts.dir, { recursive: true })
+      mkdirSync(this.opts.dir!, { recursive: true })
       const now = this.now()
       const current = this.file(CURRENT_FILE)
       // A QTApp.log left over from an earlier week (e.g. the server was down
@@ -213,7 +225,7 @@ export class FileLogger {
   // the whole folder is still over maxTotalBytes, the oldest weeks first.
   private prune(now: number): void {
     const notes: string[] = []
-    const rotated = readdirSync(this.opts.dir)
+    const rotated = readdirSync(this.opts.dir!)
       .map((name) => {
         const m = ROTATED_FILE.exec(name)
         if (!m) return null
@@ -385,8 +397,10 @@ let instance: FileLogger | undefined
 function getInstance(): FileLogger {
   if (!instance) {
     const config = useRuntimeConfig()
+    const logDir = String(config.logDir || 'logs')
     instance = new FileLogger({
-      dir: resolve(process.cwd(), String(config.logDir || 'logs')),
+      dir: logDir === 'none' ? null : resolve(process.cwd(), logDir),
+      format: config.logFormat === 'json' ? 'json' : 'text',
       level: parseLevel(config.logLevel),
       retentionDays: Number(config.logRetentionDays) || 365,
       maxFileBytes: (Number(config.logMaxFileMb) || 200) * MB,

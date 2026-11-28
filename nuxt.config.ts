@@ -164,9 +164,12 @@ export default defineNuxtConfig({
 
     // QTApp.log (server/utils/logger.ts). Override with NUXT_LOG_DIR,
     // NUXT_LOG_LEVEL, NUXT_LOG_RETENTION_DAYS, NUXT_LOG_MAX_FILE_MB,
-    // NUXT_LOG_MAX_TOTAL_MB. logDir is relative to the app's working directory
-    // (the repo root in dev, /QTNuxtProject under PM2) unless absolute.
+    // NUXT_LOG_MAX_TOTAL_MB, NUXT_LOG_FORMAT. logDir is relative to the app's
+    // working directory (the repo root in dev) unless absolute; 'none' turns
+    // the file off. logFormat 'json' prints one JSON object per line for Cloud
+    // Logging (Cloud Run sets both: NUXT_LOG_DIR=none, NUXT_LOG_FORMAT=json).
     logDir: 'logs',
+    logFormat: 'text',
     logLevel: 'info',
     logRetentionDays: '365',
     logMaxFileMb: '200',
