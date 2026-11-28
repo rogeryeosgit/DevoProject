@@ -1,0 +1,60 @@
+# Builds the container image and deploys it to STAGING (Cloud Run service
+# `qtapp-staging`: its own database and the dev Firebase project). Runs on
+# every push to master here, i.e. when a PR from rogeryeosgit is merged, and
+# can be re-run by hand. Production is a separate, manual step: "Promote to
+# production" (promote-production.yml) sends the image staging runs to `qtapp`.
+#
+# Safety net (scripts/cloudrun-deploy.sh): the new revision starts with no
+# traffic and only takes over once its own /api/health answers 200.
+#
+# Auth is keyless (Workload Identity Federation), and only this repository's
+# master branch may use it. Each service's settings (service account, secrets,
+# env, scaling) live on the service itself and carry over to each new revision.
+name: Deploy to staging
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-qtapp-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  PROJECT: ${{ vars.GCP_PROJECT_ID }}
+  REGION: asia-southeast1
+  IMAGE: asia-southeast1-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/qtapp/qtapp
+
+jobs:
+  deploy:
+    name: Build and deploy to staging
+    if: github.repository == 'NavigatorsTech/DevoProject'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          # One manifest per build: no provenance/SBOM attestations, which the
+          # registry would count as extra versions against "keep the last 3".
+          docker build --provenance=false --sbom=false \
+            --build-arg APP_GIT_SHA="$GITHUB_SHA" \
+            --tag "$IMAGE:${GITHUB_SHA::12}" .
+          docker push "$IMAGE:${GITHUB_SHA::12}"
+
+      - name: Deploy to qtapp-staging (health-gated)
+        run: scripts/cloudrun-deploy.sh qtapp-staging "$IMAGE:${GITHUB_SHA::12}"

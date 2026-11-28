@@ -1,0 +1,67 @@
+# PRODUCTION deploy (qt.navigators.tech, Cloud Run service `qtapp`). Manual
+# only: Actions → "Promote to production" → Run workflow.
+#
+# By default it promotes exactly the image staging is running now - the one
+# you tested - rather than rebuilding. To roll forward/back to another build,
+# give its image tag (the first 12 characters of a commit SHA, as listed in
+# Artifact Registry; only the newest 3 builds are kept).
+#
+# Same safety net as staging (scripts/cloudrun-deploy.sh): the new revision
+# starts with no traffic and only takes over once its /api/health answers 200.
+name: Promote to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Image tag to deploy (leave empty for "whatever staging runs now")'
+        required: false
+        default: ''
+
+concurrency:
+  group: deploy-qtapp-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  PROJECT: ${{ vars.GCP_PROJECT_ID }}
+  REGION: asia-southeast1
+  IMAGE: asia-southeast1-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/qtapp/qtapp
+
+jobs:
+  promote:
+    name: Deploy to production
+    if: github.repository == 'NavigatorsTech/DevoProject'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Choose the image
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          if [ -n "$IMAGE_TAG" ]; then
+            image="$IMAGE:$IMAGE_TAG"
+            gcloud artifacts docker images describe "$image" --format='value(image_summary.digest)' > /dev/null
+          else
+            # The image of the revision serving staging's traffic.
+            staging=$(gcloud run services describe qtapp-staging --project="$PROJECT" --region="$REGION" --format=json)
+            serving=$(jq -r '[.status.traffic[] | select(.percent == 100)][0].revisionName' <<< "$staging")
+            image=$(gcloud run revisions describe "$serving" --project="$PROJECT" --region="$REGION" --format='value(spec.containers[0].image)')
+          fi
+          echo "Promoting $image"
+          echo "PROMOTE_IMAGE=$image" >> "$GITHUB_ENV"
+
+      - name: Deploy to qtapp (health-gated)
+        run: scripts/cloudrun-deploy.sh qtapp "$PROMOTE_IMAGE"
