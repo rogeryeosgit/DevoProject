@@ -7,7 +7,6 @@ const SLOW_REQUEST_MS = 1000
 // alphabet without look-alikes (0/O, 1/I/L), unique enough to grep a year of logs.
 const REF_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
 const newRef = () => Array.from({ length: 6 }, () => REF_ALPHABET[Math.floor(Math.random() * REF_ALPHABET.length)]).join('')
-const DAY_MS = 24 * 60 * 60 * 1000
 
 // Dev-only asset/HMR traffic - not app requests, so not timed or counted.
 const isInternalPath = (path: string) => path.startsWith('/_nuxt/') || path.startsWith('/__nuxt') || path.startsWith('/@')
@@ -65,6 +64,7 @@ export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('request', (event: H3Event) => {
     event.context.ref = newRef()
     event.context.startedAt = performance.now()
+    if (Date.now() >= nextSummaryAt) writeSummary('new day')
   })
 
   const elapsedMs = (event: H3Event) => Math.round(performance.now() - (event.context.startedAt ?? performance.now()))
@@ -143,35 +143,34 @@ export default defineNitroPlugin((nitroApp) => {
     }
   })
 
-  // Daily summary at 00:00 SGT, so trends (error spikes, ESV usage, memory
-  // creep) are visible without reading every line.
-  const writeSummary = () => {
+  // Daily summary, so trends (error spikes, ESV usage, memory creep) are
+  // visible without reading every line. Written by the first request after
+  // 00:00 SGT rather than a midnight timer: on Cloud Run an idle instance is
+  // throttled or shut down, so a timer could fire late or never. An instance
+  // that stops writes its own final one (see the close hook).
+  const writeSummary = (reason: 'new day' | 'server stopping') => {
+    nextSummaryAt = Date.now() + msUntilNextSgtMidnight(Date.now())
     const mem = process.memoryUsage()
     const uptimeHours = ((Date.now() - startedAt) / 3_600_000).toFixed(1)
-    logger.info(
-      `SUMMARY (since last summary or start): requests ${logStats.requests}, 4xx ${logStats.status4xx}, 5xx ${logStats.status5xx}, `
+    // No reference code: it's not part of the request that happened to trigger it.
+    const log = logger.forRef('')
+    log.info(
+      `SUMMARY (${reason}; since last summary or start): requests ${logStats.requests}, 4xx ${logStats.status4xx}, 5xx ${logStats.status5xx}, `
       + `slow ${logStats.slowRequests}, unknown-route 404s (mostly bots) ${logStats.ignored404}, ESV calls ${logStats.esvCalls}, `
       + `ESV cache hits ${logStats.esvCacheHits}, client reports ${logStats.clientReports} | `
       + `uptime ${uptimeHours}h, memory rss ${Math.round(mem.rss / 1_048_576)} MB, heap ${Math.round(mem.heapUsed / 1_048_576)} MB`
     )
     if (probedPaths.size) {
       const top = [...probedPaths].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([key, n]) => `${key} (${n})`).join(', ')
-      logger.info(`SUMMARY: most-requested unknown routes: ${top}`)
+      log.info(`SUMMARY: most-requested unknown routes: ${top}`)
       probedPaths.clear()
     }
     resetLogStats()
   }
-  let interval: ReturnType<typeof setInterval> | undefined
-  const firstSummary = setTimeout(() => {
-    writeSummary()
-    interval = setInterval(writeSummary, DAY_MS)
-    interval.unref()
-  }, msUntilNextSgtMidnight(Date.now()))
-  firstSummary.unref()
+  let nextSummaryAt = Date.now() + msUntilNextSgtMidnight(Date.now())
 
   nitroApp.hooks.hook('close', async () => {
-    clearTimeout(firstSummary)
-    if (interval) clearInterval(interval)
+    if (logStats.requests || logStats.ignored404) writeSummary('server stopping')
     logger.info('Server stopping')
     await logger.close()
   })

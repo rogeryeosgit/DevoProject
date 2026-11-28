@@ -125,7 +125,7 @@ export class FileLogger {
     const line = `[${formatSgt(now)}] [${level.toUpperCase()}] default - ${message}`
 
     if (this.opts.console !== false && this.opts.format === 'json') {
-      console.log(JSON.stringify({ severity: SEVERITY[level], message, ref, time: new Date(now).toISOString() }))
+      console.log(JSON.stringify({ severity: SEVERITY[level], message, ref: ref || undefined, time: new Date(now).toISOString() }))
     } else if (this.opts.console !== false) {
       if (level === 'debug' || level === 'info') console.log(line)
       else if (level === 'warn') console.warn(line)
@@ -431,7 +431,8 @@ export const logger = {
   /**
    * Logs under an explicit request reference code - for hooks h3 calls
    * outside the request's async context (the error and afterResponse hooks),
-   * where the automatic lookup can't see the request.
+   * where the automatic lookup can't see the request. An empty string logs
+   * with no code, even inside a request.
    */
   forRef: (ref: string | undefined) => ({
     debug: (...args: unknown[]) => getInstance().log('debug', args, ref),
