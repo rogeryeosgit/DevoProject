@@ -112,7 +112,16 @@ Zero effort, and automatic backups included. Costs US$96/year.
 ## Progress
 
 - **29 Nov 2026:** Atlas checks done: project "Devotional" has only the Flex `FirstCluster` (AWS Singapore, MongoDB 8.0), no M0 yet; M0 is offered in AWS `AP_SOUTHEAST_1`; Flex keeps one snapshot a day (06:15 UTC) for 8 days; only `devoProjDB` and `devoProjDB_staging` live on the cluster. Note: the production user `qtappaccess` has `readWriteAnyDatabase`; it only needs `readWrite` on `devoProjDB`.
-- **29 Nov 2026:** our own nightly backup is live and restore-tested (`docs/backups.md`). Next, if Roger decides: the M0 move itself.
+- **29 Nov 2026:** our own nightly backup is live and restore-tested (`docs/backups.md`).
+- **29 Nov 2026 — Option A done** (Roger's go-ahead; Atlas changes made with a temporary Project Owner API key, since deleted from rogerUbuntu):
+  1. `qtappaccess` (production app user) tightened from `readWriteAnyDatabase` to `readWrite` on `devoProjDB`; checked that it's refused on staging's DB and that the live site was unaffected.
+  2. Free cluster **`QTFree`** created: M0, AWS `AP_SOUTHEAST_1`, MongoDB 8.0.39, termination protection on, host `qtfree.7aj8ckg.mongodb.net`. The project-wide DB users (`qtappaccess`, `qtapp-staging`, `qtapp-backup`, `RogerYeo`) work on it unchanged.
+  3. Both databases copied with mongodump/mongorestore as each database's own app user; counts and indexes matched and all 5,838 production journal fields decrypted on QTFree.
+  4. **Staging** switched first (`qtapp-staging-env` v2 → QTFree, revision `qtapp-staging-00004-hsf`).
+  5. **Production** at 01:00 SGT, with no traffic in the previous 10 minutes: final `--drop` copy at 00:59:31, `qtapp-env` v2 → QTFree, new revision `qtapp-00014-fip` health-checked on its candidate URL, then 100% at 01:00:42. A full document-by-document comparison of Flex and QTFree afterwards: identical (2 plans, 83 users, 2,960 entries), so nothing written in the 71-second window was missed. No errors since.
+  6. Nightly backup switched (`qtapp-backup-uri` v2 → QTFree); a run from QTFree completed.
+  - **Fallback until Flex is deleted:** version 1 of `qtapp-env`, `qtapp-staging-env` and `qtapp-backup-uri` still points at Flex (`FirstCluster`, untouched). To roll back: add a new secret version with v1's content and roll a revision (and first copy anything written to QTFree since 01:00 on 29 Nov back to Flex).
+  - **Next (about 6 Dec, Roger's go-ahead):** delete the Flex cluster `FirstCluster` (that's when the US$8/month stops) and destroy the v1 secret versions.
 
 ## Recommendation
 

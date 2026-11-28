@@ -9,7 +9,7 @@ Set up 29 Nov 2026 (see `docs/database-cost-options.md` for why). These run alon
 |---|---|
 | Schedule | Cloud Scheduler `qtapp-db-backup-nightly` (project `qtapp-3b06e`, asia-southeast1): **03:00 Singapore time** daily, 1 retry |
 | Job | Cloud Run Job `qtapp-db-backup`, defined in **`deploy/backup-job.yaml`**: official `mongo:8.0` image, `mongodump --gzip --archive` per database. Apply changes with `gcloud run jobs replace deploy/backup-job.yaml --project=qtapp-3b06e --region=asia-southeast1` |
-| What's backed up | `devoProjDB` (production) and `devoProjDB_staging`: all collections and indexes. Journal `thoughts`/`applicationImplication` stay **encrypted** (they're encrypted in the database) |
+| What's backed up | `devoProjDB` (production) and `devoProjDB_staging`, on the Atlas cluster **`QTFree`** (free M0, since 29 Nov 2026; before that the Flex cluster `FirstCluster`): all collections and indexes. Journal `thoughts`/`applicationImplication` stay **encrypted** (they're encrypted in the database) |
 | Where | `gs://qtapp-3b06e-backups/daily/<SGT date>/<HHMM>/<db>.archive.gz`. Private bucket: public access prevention enforced, uniform access, in asia-southeast1 |
 | Kept | **30 days** (bucket lifecycle rule), plus 7 days of soft delete after that |
 | Atlas user | `qtapp-backup`: `read` on `devoProjDB` and `devoProjDB_staging` only (checked: writes are refused). Its connection string is the secret `qtapp-backup-uri` |
@@ -51,8 +51,11 @@ You need MongoDB's database tools (`mongorestore`); on rogerUbuntu they're unpac
      database's current contents should be replaced.
 3. **Point the app at it** if it's a new cluster or database:
    1. Add a new version of `qtapp-env` with the new `NUXT_MONGODB_ACCESS`.
-   2. Roll a new revision (run "Promote to production" with the current image tag, or `gcloud run services update
-      qtapp --region=asia-southeast1 --project=qtapp-3b06e --update-labels=restored=<date>`).
+   2. Roll a new revision: run "Promote to production" with the current image tag, or by hand
+      `gcloud run services update qtapp --region=asia-southeast1 --project=qtapp-3b06e --update-labels=restored=<date>
+      --no-traffic --tag=candidate`, check `https://candidate---…run.app/api/health` answers 200, then
+      `gcloud run services update-traffic qtapp --to-revisions=<new revision>=100 …`. (Traffic is pinned to a
+      revision, so a plain `services update` creates the revision but doesn't move traffic.)
    3. Destroy the old secret version.
 4. **Check:**
    - `/api/health`;
