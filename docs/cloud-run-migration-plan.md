@@ -1,0 +1,189 @@
+# Move the QT app (qt.navigators.tech) to Google Cloud Run
+
+> Phase 1 Round C of `docs/nextupdateOct2026.md` is **on hold** (its plan is saved there). This migration comes first.
+
+## Context
+Roger wants the QT app off the self-hosted VPS (PM2 + nginx + SSH deploys) and onto Cloud Run, the same way Domain
+Musing moved in Nov 2026 (`domainmusing/docs/gcp-migration-plan.md` is the template: region, keyless GitHub
+builds, one secret per app, cost controls). **The database stays on MongoDB Atlas.** The app keeps connecting with the
+same connection string; only Atlas's network access list changes.
+
+**Decisions (Roger, 28 Nov 2026):**
+- **Project:** `NavTechApps` under **Roger's personal Google account**. This PC's gcloud is currently logged in as a different
+  account, and the project isn't visible yet.
+- **Atlas access:** allow from anywhere (`0.0.0.0/0`). No Cloud NAT or static IP.
+- **Scaling:** scale to zero (`min-instances 0`). The first visit after an idle spell takes about 3–6s longer.
+- **Deploys:** automatic when a PR is merged into `NavigatorsTech/DevoProject` master. The new version only gets
+  traffic after `/api/health` passes on it.
+
+**What the code review found** (the app is mostly Cloud Run-ready: stateless Nitro server, `PORT` env, SIGTERM
+handled by Nitro's `close` hook, secrets already via `NUXT_*` env vars):
+
+| Issue | On Cloud Run | Fix |
+|---|---|---|
+| `QTApp.log` file logging (`server/utils/logger.ts`) | The container disk is temporary memory and is wiped on every restart | Console only, as one JSON line per log entry with `severity`, which Cloud Logging understands. Keep 365 days in a log bucket. |
+| SSR "today" uses the server's local date (`server/api/passages/today.get.ts:39`) | The container runs in UTC. Between 00:00 and 08:00 Singapore time the first paint would show yesterday's passage. | Set `TZ=Asia/Singapore` in the image (same as the VPS today) |
+| Daily SUMMARY on a midnight timer (`server/plugins/logging.ts:164`) | Scale-to-zero and throttled CPU between requests mean the timer may never fire | Write the summary on the first request after midnight SGT and when an instance shuts down |
+| `appVersion` from `git rev-parse` (`nuxt.config.ts:7`) | No `.git` inside the Docker build | Fall back to an `APP_GIT_SHA` build argument |
+| `fb-service-account.json` read from a file (`server/plugins/firebase-admin.ts`) | — | Mount it from Secret Manager as a file. `NUXT_FIREBASE_SERVICE_ACCOUNT_PATH` already supports this, so no code change. |
+| In-memory caches and rate limits (ESV cache, token cache, client-log limits, once-a-day warnings) | Kept per instance and lost on scale-to-zero | Acceptable: a few extra ESV calls a day, well under ESV's limits. No change. |
+| Client IP for rate limiting (`getRequestIP` with X-Forwarded-For) | Cloudflare → Google adds to the chain; the first entry is still the visitor | No change; check it in testing |
+
+## Phase 0: Google Cloud setup (Roger does the account parts)
+1. **Roger:**
+   - Run `gcloud auth login` (his personal Google account) on this PC (it opens a browser), and tell me NavTechApps' project
+     **id**.
+   - Confirm the project has billing, and add a **budget alert** of $5/month (emails at 50/90/100%).
+2. **Me:**
+   - Enable the Run, Artifact Registry, Secret Manager and IAM Credentials APIs.
+   - Set the default region to `asia-southeast1`.
+   - First look at what already runs in NavTechApps, so nothing existing gets touched.
+3. **Artifact Registry repo `qtapp`** (Docker, asia-southeast1). Set the cleanup policy **before the first push**:
+   keep the 3 newest images, and delete untagged images older than 7 days.
+4. **Service accounts:**
+   - `qtapp-site`, the runtime account: only `secretAccessor` on its two secrets.
+   - `github-deployer`: `artifactregistry.writer` on the `qtapp` repo, `run.developer` on the `qtapp` service, and
+     `iam.serviceAccountUser` on `qtapp-site`.
+   - Never use the default compute account.
+5. **Workload Identity Federation:** pool `github`, provider `navigatorstech-devoproject`. Condition:
+   `repository == 'NavigatorsTech/DevoProject'` and `ref == 'refs/heads/master'`. No keys stored in GitHub.
+6. **Roger, in Atlas:**
+   - Add `0.0.0.0/0` to Network Access, keeping the existing VPS entry until cutover.
+   - Confirm the production DB user can only reach the app's database, and has a long random password.
+   - Note the cluster's region, ideally Singapore, to match `asia-southeast1`.
+7. **Log retention (recommended):** a log bucket `qtapp-logs` with **365-day** retention and a sink for the
+   `qtapp` service. This matches the year of `QTApp.log` kept today, at about $0.05/month at today's volume.
+
+## Phase 1: Code changes (local commits on master, one per step; not pushed until Roger says)
+1. **`Dockerfile` + `.dockerignore`:**
+   - Multi-stage build on `node:24-slim`: `npm ci` then `npm run build` with the `APP_GIT_SHA` build argument.
+   - The runtime stage copies only `.output/`, which is self-contained, and runs as the non-root `node` user.
+   - `ENV NODE_ENV=production PORT=8080 TZ=Asia/Singapore`.
+   - `CMD ["node", "--env-file-if-exists=/secrets/env/app.env", ".output/server/index.mjs"]`. Node 24 loads the
+     mounted dotenv secret; real env vars still win.
+   - `.dockerignore` excludes `.env`, `fb-service-account.json`, `*.pem`, `logs/`, `.output`, `.nuxt`,
+     `node_modules`, `.data`.
+2. **`nuxt.config.ts`:** use `process.env.APP_GIT_SHA` when `git rev-parse` fails.
+3. **Logger, Cloud Run mode** (`server/utils/logger.ts` and the `nuxt.config.ts` runtimeConfig):
+   - `NUXT_LOG_DIR=none` turns the file off.
+   - New `NUXT_LOG_FORMAT=json` prints `{"severity":"WARNING","message":"…","ref":"K7Q2XA"}`, mapping
+     debug/info/warn/error/fatal → DEBUG/INFO/WARNING/ERROR/CRITICAL.
+   - The message text stays exactly as today (`SERVER ROUTER: …`, `SLOW …`, `CLIENT: …`), so the same searches work
+     in Logs Explorer: an error ref becomes `jsonPayload.ref="K7Q2XA"`.
+   - Dev keeps the text format and the weekly files.
+4. **Daily SUMMARY** (`server/plugins/logging.ts`): **keep all of its contents** (Roger, 28 Nov). It's triggered by
+   the first request after 00:00 SGT, plus a final one in the `close` hook (instance stopping). The midnight timer
+   goes. With up to 2 instances, each writes its own summary line.
+5. **Deploy workflow** (`.github/workflows/deploy.yml`, rewritten):
+   - **Validate:** `npm ci` and `npm run build`.
+   - **Build:** `docker buildx` with `--provenance=false --sbom=false`, pushed as `qtapp:<sha>`.
+   - **Deploy:**
+     1. `gcloud run deploy qtapp --image … --no-traffic --tag candidate`.
+     2. Poll `https://candidate---qtapp-….run.app/api/health` for up to about 60s.
+     3. If it passes: `gcloud run services update-traffic qtapp --to-latest`.
+     4. If it fails, the job fails and **users stay on the previous revision**. That's the automatic rollback,
+        replacing today's `git reset` dance.
+   - Auth uses `google-github-actions/auth` (WIF). The project, provider and SA come from GitHub **repo variables**
+     on NavigatorsTech, not secrets.
+   - The deploy job has `if: github.repository == 'NavigatorsTech/DevoProject'`, so pushes to rogeryeosgit never
+     deploy.
+   - **During Phases 2–3 the new workflow is `workflow_dispatch` only** (a separate `deploy-cloudrun.yml`). The SSH
+     deploy stays as it is until cutover.
+6. **Mongo connection options, only if testing shows a problem:**
+   - `maxPoolSize: 10`.
+   - `maxIdleTimeMS: 60000` if a request after a long idle hits a dead pooled socket. The driver already retries
+     reads and writes once.
+
+## Phase 2: First deploy, tested on the run.app URL (the live site stays on the VPS)
+1. **Secrets** (Roger provides the production values; I only ever print key names):
+   - `qtapp-env`: one dotenv file with `NUXT_MONGODB_ACCESS`, `NUXT_MONGOOSE_SECRET`, `NUXT_ESV_API_KEY`,
+     `NUXT_CACHE_TTL=86400`, `NUXT_LOG_DIR=none`, `NUXT_LOG_FORMAT=json`.
+   - `qtapp-firebase-sa`: the production service-account JSON.
+   - One active version each; destroy old versions after any update.
+2. **Service `qtapp`:**
+   - `--region asia-southeast1 --service-account qtapp-site`.
+   - `--min-instances 0 --max-instances 2 --cpu 1 --memory 512Mi --concurrency 80 --timeout 60`.
+   - Request-based CPU, no CPU boost, `--allow-unauthenticated`.
+   - `--set-secrets /secrets/env/app.env=qtapp-env:latest,/secrets/firebase/sa.json=qtapp-firebase-sa:latest`.
+   - `--set-env-vars NUXT_FIREBASE_SERVICE_ACCOUNT_PATH=/secrets/firebase/sa.json`.
+   - Max 2 instead of 1: one slow instance doesn't stall everyone, and runaway cost is still capped.
+3. **Roger:** temporarily add the run.app hostname to Firebase Auth's authorised domains, for Google sign-in.
+4. **Tests on the run.app URL** (production database, so only Roger's own account, and test entries deleted
+   afterwards):
+   - **Basics:** the home page renders today's passage, and `/api/passages/today` returns the **Singapore** day even
+     before 08:00 SGT. `/api/health` returns 200.
+   - **Logged-in flows:** log in (email and Google); open, create, edit and delete a journal entry; plans list and
+     editor; opening a journal entry URL directly.
+   - **Logs:** the startup line shows `qtapp 2.0.0+<sha>`, levels show correctly in Logs Explorer, and searching an
+     error ref finds its line.
+   - **Cold start and idle:** wait about 20 minutes for scale-to-zero, then time the first load (target under 6s). A
+     second test after a long idle with the instance kept alive checks that the database still answers.
+   - **Memory:** compare rss in the logs with the VPS's SUMMARY lines; adjust from 512Mi if needed.
+   - **Deploy rollback:** deploy a commit with health deliberately broken, using `workflow_dispatch` on a throwaway
+     commit. Traffic must stay on the old revision.
+
+## Phase 3: Cutover of qt.navigators.tech (at a quiet hour, with the VPS as instant rollback)
+1. **Roger:** make sure that Google account is a verified owner of `navigators.tech` in Search Console (a TXT record
+   in Cloudflare). This is needed for the domain mapping.
+2. **Before switching:**
+   - Note the current Cloudflare DNS record for `qt` (for rollback).
+   - Check the zone's SSL mode; the target is **Full (strict)**.
+3. **Map the domain:**
+   - Create the domain mapping `qt.navigators.tech` → `qtapp` (free; no load balancer).
+   - Change the `qt` record to `CNAME ghs.googlehosted.com`, **DNS-only (grey)** while Google issues the
+     certificate, typically 15–30 minutes. Visitors may see errors in that window.
+   - Once the certificate is active, switch the Cloudflare proxy back on (orange).
+4. **Check the live site:**
+   - Run the Phase 2 checks again on `https://qt.navigators.tech`, plus a password-reset/verification email, whose
+     links point to the same host.
+   - Remove the temporary run.app authorised domain.
+5. **Rollback** (any time until Phase 5): put the old DNS record back. PM2 on the VPS is still running.
+
+## Phase 4: Switch deploys over
+- Point `deploy.yml` at Cloud Run (`push` to master), and delete the SSH job and the `SSH_*` repo secrets
+  (Roger, on NavigatorsTech).
+- The next real merge proves the full path: build, candidate health check, traffic switch.
+
+## Phase 5: Retire the VPS side (Roger, after about a week of quiet logs)
+1. Archive `/home/roger/qtapp-logs`, the old `QTApp.log` history, to this PC (e.g. `/diskd`).
+2. Run `pm2 delete qtapp && pm2 save`, remove the nginx site and the Let's Encrypt renewal for `qt`, and remove the
+   VPS IP from Atlas Network Access.
+3. Decide whether the VPS is still needed for anything else.
+
+## Phase 6: Docs and memory
+- **`CLAUDE.md`:** deployment section (Cloud Run, service flags, how to deploy and roll back:
+  `gcloud run services update-traffic qtapp --to-revisions <rev>=100`); logging section (Cloud Logging queries; file
+  logs are dev only); the PM2 notes become history.
+- **`README`:** update; mark `ecosystem.config.cjs.example` as legacy.
+- **Migration record:** save this plan as `docs/cloud-run-migration-plan.md`, with a progress log and no real IPs,
+  logins or key values.
+- **Roadmap:** update "Pick up here" in `docs/nextupdateOct2026.md` (migration first; Round C afterwards).
+- **Memory:** update `devoproject-two-remotes.md` (production is now Cloud Run).
+
+## Cost controls (checked at each phase)
+| Control | Setting |
+|---|---|
+| Budget alert | $5/month on NavTechApps (Phase 0) |
+| Cloud Run | min 0 / max 2, request-based CPU, 512Mi: within the free tier at QT app traffic |
+| Artifact Registry | keep 3 images, untagged deleted after 7 days; policy set before the first push |
+| Secret Manager | 2 secrets, one active version each, old versions destroyed |
+| Builds | GitHub Actions (free), no Cloud Build |
+| Networking | no load balancer, NAT or static IP; domain mapping only |
+| Logs | 365-day bucket for the qtapp service only (about cents/month) |
+
+**Expected:** under $1/month.
+
+## Verification (end to end)
+- **Locally:**
+  - `npm run typecheck` and `npm run build`.
+  - Build the image locally if Docker access allows, otherwise in Actions. Run it with `TZ` unset vs
+    `TZ=Asia/Singapore`, and check `/api/passages/today` near the SGT/UTC day boundary using a faked clock.
+  - Check that JSON log lines parse, and that `NUXT_LOG_DIR=none` creates no files.
+- **On Cloud Run:** the Phase 2 checklist (passage day, login, journal CRUD, error ref in Logs Explorer, cold start,
+  idle reconnect, health-gated rollback).
+- **After cutover:** the live-site checks, then the first real merge deploys through the new workflow.
+
+## Progress log
+| Date | Phase | What happened |
+|---|---|---|
+| 2026-11-28 | — | Plan written and approved by Roger. Phase 1 Round C of the roadmap is on hold until the move is done. |

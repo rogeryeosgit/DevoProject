@@ -1,13 +1,10 @@
 # QT App (DevoProject): plan for the next stage
 
-## ▶ Pick up here (last updated 22 Oct 2026)
-- **Waiting on Roger:** merge the PR from `rogeryeosgit:master` into `NavigatorsTech/DevoProject`
-  (https://github.com/NavigatorsTech/DevoProject/compare/master...rogeryeosgit:DevoProject:master). It deploys 18
-  commits, including **`fe52fe1`, the fix for a live bug** (since 21 Oct, opening or refreshing a journal entry's page
-  directly shows "An error occurred"), Rounds A and B, and the 5s database timeout. After the merge: check the
-  "Deploy via SSH" run log, refresh a journal entry on the live site, open `/api/health`, and look for a new
-  `Server started (qtapp 2.0.0+c55eb23, …)` line in `/home/roger/qtapp-logs/QTApp.log`.
-- **Next work: Phase 1, Round C** (plan editor fixes), see "Phase 1 rounds" below.
+## ▶ Pick up here (last updated 28 Nov 2026)
+- **Current priority: moving production to Google Cloud Run**, see `docs/cloud-run-migration-plan.md` (its progress
+  log at the bottom says which phase is next). Everything below is **on hold** until that's done.
+- Deployed 23 Oct 2026: Rounds A and B, the journal-entry page fix (`fe52fe1`) and the 5s database timeout.
+- **After the move: Phase 1, Round C** (plan editor fixes: C2 and C3; C1 dropped), see "Phase 1 rounds" below.
 - **Phase 0:** done, except item 1 (struck out by Roger).
 
 ## How we work (agreed with Roger)
@@ -39,7 +36,7 @@
 | | extra | Journal entry pages failed when opened directly (live bug since 21 Oct) | ✅ `fe52fe1` |
 | | extra | Dev server reloaded error pages forever (`ignore: ['logs/**']`) | ✅ `cb029d7` |
 | | extra | Database calls fail after 5s (was 30s); first connection retried | ✅ `7d30d7a` |
-| **C: plan editor (NEXT)** | C1 | Month labels no longer depend on the viewer's timezone (`PlanEditor.vue`). Reproduce first with a US-timezone browser. | ⬜ |
+| **C: plan editor (NEXT, after the Cloud Run move)** | C1 | Month labels depending on the viewer's timezone | ✅ dropped (Roger, 22 Nov): fine as is, people pick the plan's date as their own current date |
 | | C2 | Cancel in the passage picker really undoes the change, and a day's passage can be cleared (`PlanEditor.vue`, `PassagePicker.vue`) | ⬜ |
 | | C3 | The second verse can't come before the first (`PassagePicker.vue`) | ⬜ |
 | **D: security & API safety** | D1 | Malformed IDs return 404, not 500; pages show "not found" instead of the generic error (e.g. a missing journal entry) | ⬜ |
