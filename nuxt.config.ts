@@ -28,6 +28,14 @@ export default defineNuxtConfig({
   // an error page wrote a line, triggered a reload, failed again, and looped.
   ignore: ['logs/**'],
 
+  // Nuxt 4.6.4 resolves an unset devServer.host to {} instead of undefined,
+  // and `nuxt dev` then fails with "options.hostname.toLowerCase is not a
+  // function". Fixed in Nuxt 4.7.0 - drop this then. 127.0.0.1 is where the
+  // dev server listened before; NUXT_HOST/HOST still override it.
+  devServer: {
+    host: process.env.NUXT_HOST || process.env.HOST || '127.0.0.1'
+  },
+
   app: {
     head: {
       title: 'Your QT App',
