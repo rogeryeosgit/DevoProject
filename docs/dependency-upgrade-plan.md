@@ -130,6 +130,21 @@ PRs — apply updates by hand (`npm audit fix` / version bumps) and close its PR
     `$fetch`'s return type against every internal route) — fixed in `7cfdac8` by passing `$fetch` its
     response type explicitly (`server/utils/bible-retrieval.ts`, `composables/useAuthFetch.ts`). The
     open Dependabot PRs (#47, #49-#56) were all closed — superseded by `4ed8505`, or obsolete (svgo).
+  - **Update 2026-11-28:** Dependabot PRs #59, #61–#69 (rogeryeosgit), applied as one targeted update
+    (`b38641c`) instead of merging them one by one (they all rewrite the lockfile, so they conflict):
+    `nuxt`/`@nuxt/*` 4.6.2 -> 4.6.4, `mongoose` 8.24.3 -> 8.24.11 (`package.json` ranges raised to
+    match), `nitropack` 2.13.5 -> 2.14.0, `serialize-javascript` 7.1.4, `node-forge` 1.4.4,
+    `fast-xml-parser` 5.12.1, plus nitropack's glob/minimatch. A broad `npm update` was tried first and
+    rejected: it also moved `nuxt` to the new 4.7.0 minor and hundreds of unrelated packages.
+    **`vite` is held at `~8.3.8` with an `overrides` entry:** vite 8.4.0 (released 26 Nov) ships
+    rolldown 1.3, and the Nuxt 4.6 build then fails with `EXTERNAL_MODULES_CANNOT_BE_TRANSFORMED_TO_MODULES`
+    on `unctx`. **Remove the override** once a Nuxt release builds with vite 8.4 (check with a branch-free
+    local `npm install` + `npm run build`).
+    Still open, no upstream fix: `@grpc/grpc-js` via `firebase` (same decision as above), and glob 10 /
+    minimatch 9 inside `rimraf` (`firebase-admin` -> `google-gax`) and `archiver` (nitropack): file-search
+    code in tooling, never called with request input.
+    Tested: typecheck, build, and against the local DB: health, home, passage, sign-in/provisioning,
+    plans, and journal create/read/edit/list/delete (fields still encrypted at rest).
 
 - [x] **Phase 1** — Low-risk dependency bumps (batch together) — **done 2026-07-24**
   - `nuxt` 4.4.8 → 4.5.0 (minor) ✓
