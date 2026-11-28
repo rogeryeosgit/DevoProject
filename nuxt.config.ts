@@ -4,8 +4,12 @@ import { readFileSync } from 'node:fs'
 
 // Stamped at build time into the startup log line and every browser error
 // report, so a log line can be matched to the deploy that produced it.
+// Docker builds have no .git, so the deploy workflow passes the commit in as
+// APP_GIT_SHA (see Dockerfile).
 const appVersion = (() => {
   const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8'))
+  const sha = process.env.APP_GIT_SHA?.trim().slice(0, 7)
+  if (sha) return `${version}+${sha}`
   try {
     return `${version}+${execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()}`
   } catch {
