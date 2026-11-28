@@ -1,0 +1,89 @@
+# Builds the container image and deploys it to the Cloud Run service `qtapp`
+# (see docs/cloud-run-migration-plan.md). Manual for now (Actions → "Deploy to
+# Cloud Run" → Run workflow) while the live site is still on the VPS; at
+# cutover it takes over from deploy.yml on every push to master.
+#
+# Safety net: the new revision starts with no traffic. Only once its own
+# /api/health answers 200 (app up and MongoDB reachable) does traffic move to
+# it. If the check fails, users stay on the previous revision.
+#
+# Auth is keyless (Workload Identity Federation), and only this repository's
+# master branch may use it. The service's settings (service account, secrets,
+# scaling) live on the service itself and carry over to each new revision.
+name: Deploy to Cloud Run
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-cloudrun
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  REGION: asia-southeast1
+  SERVICE: qtapp
+  IMAGE: asia-southeast1-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/qtapp/qtapp
+
+jobs:
+  deploy:
+    name: Build and deploy
+    if: github.repository == 'NavigatorsTech/DevoProject'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          # One manifest per build: no provenance/SBOM attestations, which the
+          # registry would count as extra versions against "keep the last 3".
+          docker build --provenance=false --sbom=false \
+            --build-arg APP_GIT_SHA="$GITHUB_SHA" \
+            --tag "$IMAGE:${GITHUB_SHA::12}" .
+          docker push "$IMAGE:${GITHUB_SHA::12}"
+
+      - name: Deploy a new revision with no traffic
+        run: |
+          gcloud run deploy "$SERVICE" --region="$REGION" --project="${{ vars.GCP_PROJECT_ID }}" \
+            --image="$IMAGE:${GITHUB_SHA::12}" --no-traffic --tag=candidate --quiet
+          service=$(gcloud run services describe "$SERVICE" --region="$REGION" --project="${{ vars.GCP_PROJECT_ID }}" --format=json)
+          echo "REVISION=$(jq -r '.status.latestCreatedRevisionName' <<< "$service")" >> "$GITHUB_ENV"
+          echo "CANDIDATE_URL=$(jq -r '.status.traffic[] | select(.tag == "candidate") | .url' <<< "$service")" >> "$GITHUB_ENV"
+
+      # /api/health answers 200 only when the app can reach MongoDB. Up to
+      # ~60s: a cold start plus the first database connection.
+      - name: Health check the new revision
+        run: |
+          code=none
+          for attempt in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$CANDIDATE_URL/api/health" || true)
+            if [ "$code" = "200" ]; then
+              echo "$REVISION is healthy"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::$REVISION failed its health check (/api/health last answered HTTP $code). Traffic stays on the previous revision."
+          exit 1
+
+      - name: Send all traffic to the new revision
+        run: |
+          gcloud run services update-traffic "$SERVICE" --region="$REGION" --project="${{ vars.GCP_PROJECT_ID }}" \
+            --to-revisions="$REVISION=100" --quiet
+          {
+            echo "### Deployed ${GITHUB_SHA::7}"
+            echo ""
+            echo "Revision \`$REVISION\` now serves 100% of traffic."
+          } >> "$GITHUB_STEP_SUMMARY"
