@@ -1,3 +1,7 @@
+// LEGACY (record only): production moved to Google Cloud Run on 28 Nov 2026
+// (see CLAUDE.md "Deployment" and docs/cloud-run-migration-plan.md). This
+// file documents how the old self-hosted PM2 setup was configured.
+//
 // Template for production's PM2 process config under Nitro.
 //
 // This is NOT loaded automatically - copy it to ecosystem.config.cjs on the

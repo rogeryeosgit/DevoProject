@@ -8,13 +8,14 @@ Guidance for Claude Code when working in this repository.
 
 ## Current work: start here
 
-The live plan is **`docs/nextupdateOct2026.md`**. Read its "Pick up here", "How we work" and "Phase 1 rounds"
-sections first: they say what's in progress, what's next, and the agreed way of working (commit locally on
+The live plan is **`docs/nextupdateOct2026.md`** (and, while it's in progress, the Cloud Run move in
+**`docs/cloud-run-migration-plan.md`**, whose progress log says which phase is next). Read the roadmap's
+"Pick up here", "How we work" and "Phase 1 rounds" sections first: they say what's in progress, what's next, and the agreed way of working (commit locally on
 `master`; push only when Roger explicitly says so; no Claude attribution in commits).
 
 ## Repo topology (important — two remotes, only one deploys)
 
-- **`NavigatorsTech/DevoProject`** — the official org repo. **Its GitHub Actions (`.github/workflows/deploy.yml`) is what actually deploys to production**, with the real `SSH_HOST`/`SSH_USER`/`SSH_KEY`/`SSH_PORT` secrets. Pushing to its `master` triggers a real deploy.
+- **`NavigatorsTech/DevoProject`** — the official org repo. **Its GitHub Actions (`.github/workflows/deploy-cloudrun.yml`) is what actually deploys to production** (Cloud Run, keyless via Workload Identity Federation, which only trusts this repo's `master`). Merging a PR into its `master` triggers a real deploy.
 - **`rogeryeosgit/DevoProject`** — where day-to-day development happens (this machine's `origin`). Treat it as the working/backup repo; changes need to be separately pushed/PR'd into `NavigatorsTech/DevoProject` to actually reach production. GitHub shows a fork relationship between the two (NavigatorsTech is technically a fork of rogeryeosgit), so a cross-repo compare/PR works via `https://github.com/NavigatorsTech/DevoProject/compare/master...rogeryeosgit:DevoProject:master`.
 
 ## Stack
@@ -72,16 +73,18 @@ Client sign-in/register from `pages/auth/index.vue` → Firebase client SDK dire
 
 ## Environment & secrets
 
-Required at runtime, all via `NUXT_`-prefixed env vars (Nitro's `runtimeConfig` convention — **bare names like `MONGODB_ACCESS` get silently baked in at build time and ignored at runtime**, a real bug found during migration): `NUXT_MONGODB_ACCESS`, `NUXT_ESV_API_KEY`, `NUXT_MONGOOSE_SECRET`, `NUXT_CACHE_TTL`. Also needs `fb-service-account.json` (Firebase Admin creds) at repo root — git-ignored. `.env` is loaded automatically by Nitro in dev, no `dotenv` package needed.
+Required at runtime, all via `NUXT_`-prefixed env vars (Nitro's `runtimeConfig` convention — **bare names like `MONGODB_ACCESS` get silently baked in at build time and ignored at runtime**, a real bug found during migration): `NUXT_MONGODB_ACCESS`, `NUXT_ESV_API_KEY`, `NUXT_MONGOOSE_SECRET`, `NUXT_CACHE_TTL`. `.env` is loaded automatically by Nitro in dev, no `dotenv` package needed. Dev also uses `fb-service-account.json` (the dev Firebase project's Admin key) at repo root — git-ignored. Production needs no Firebase key: the server only verifies ID tokens, which needs just the project ID, so Cloud Run sets `NUXT_FIREBASE_SERVICE_ACCOUNT_PATH=none` (`server/plugins/firebase-admin.ts`). Production's secrets are the Secret Manager secret `qtapp-env` (a dotenv file mounted at `/secrets/env/app.env`, read via `node --env-file-if-exists`); print key names, never values.
 
 ## Logging (`QTApp.log`)
 
-The server writes **`logs/QTApp.log`** (`server/utils/logger.ts`, no logging dependency) — the successor of the Nuxt 2 app's log4js file, same line layout and old prefixes (`SERVER ROUTER:`, `AUTH:`, `BRService`, `DB Connector:`), plus `PASSAGE:` (today's passage silently fell back to Proverbs), `CLIENT:` (browser reports), `SLOW`, `PROCESS:` (crashes) and a daily `SUMMARY`. Lines also go to the console, so `npm run dev` and `pm2 logs qtapp` are unchanged.
+The server writes **`logs/QTApp.log`** (`server/utils/logger.ts`, no logging dependency) — the successor of the Nuxt 2 app's log4js file, same line layout and old prefixes (`SERVER ROUTER:`, `AUTH:`, `BRService`, `DB Connector:`), plus `PASSAGE:` (today's passage silently fell back to Proverbs), `CLIENT:` (browser reports), `SLOW`, `PROCESS:` (crashes) and a daily `SUMMARY`. Lines also go to the console.
 
-- **Timestamps are always Singapore time** (`+08:00`), whatever the server's TZ.
+**In production (Cloud Run) there is no file**: `NUXT_LOG_DIR=none` + `NUXT_LOG_FORMAT=json` print one `{severity, message, ref}` JSON line per entry to Cloud Logging (project `qtapp-3b06e`, service `qtapp`). Same message text. Find an error ref with `jsonPayload.ref="K7Q2XA"` in Logs Explorer, or `gcloud logging read 'jsonPayload.ref="K7Q2XA"' --project=qtapp-3b06e`; lines without a ref (startup, `SUMMARY`) are plain `textPayload` — search their text. Logs stay 30 days in `_Default`, and a sink (`qtapp-logs-1y`) copies them to the bucket `qtapp-logs` (365 days; query with `--bucket=qtapp-logs --location=asia-southeast1 --view=_AllLogs`). The daily `SUMMARY` is written by the first request after 00:00 SGT, and each instance writes a final one when it stops (Cloud Run scales to zero, so expect several a day). The old server's file history (to 28 Nov 2026) is archived separately (see the migration plan, Phase 5).
+
+- File mode (dev): **timestamps are always Singapore time** (`+08:00`), whatever the server's TZ.
 - **One file per week** (Mon–Sun SGT): past weeks become `QTApp.<Monday>.log`, kept **365 days**, capped at 200 MB per file (then WARN+ only) and 5 GB in total (oldest deleted first).
-- Settings: `NUXT_LOG_DIR` (default `logs`, relative to the working dir — production should point it outside the checkout, see `ecosystem.config.cjs.example`), `NUXT_LOG_LEVEL` (`info`; `debug` adds cache hits and stacks — dev only), `NUXT_LOG_RETENTION_DAYS`, `NUXT_LOG_MAX_FILE_MB`, `NUXT_LOG_MAX_TOTAL_MB`.
-- **Error reference codes**: every request gets a 6-character code (`server/plugins/logging.ts`) that prefixes its log lines and comes back on failures as the `x-error-ref` header. Users see it as "Error ref: K7Q2XA" (`error.vue`, failure snackbars, via `errorRef`/`withErrorRef` in `composables/useAuthFetch.ts`); look it up with `grep K7Q2XA logs/QTApp*.log`.
+- Settings: `NUXT_LOG_DIR` (default `logs`, relative to the working dir; `none` = no file), `NUXT_LOG_FORMAT` (`text` or `json`), `NUXT_LOG_LEVEL` (`info`; `debug` adds cache hits and stacks — dev only), `NUXT_LOG_RETENTION_DAYS`, `NUXT_LOG_MAX_FILE_MB`, `NUXT_LOG_MAX_TOTAL_MB`.
+- **Error reference codes**: every request gets a 6-character code (`server/plugins/logging.ts`) that prefixes its log lines and comes back on failures as the `x-error-ref` header. Users see it as "Error ref: K7Q2XA" (`error.vue`, failure snackbars, via `errorRef`/`withErrorRef` in `composables/useAuthFetch.ts`); look it up with `grep K7Q2XA logs/QTApp*.log` (dev) or in Cloud Logging (production, see above).
 - **One error hook logs every failed request** (5xx ERROR, 4xx WARN) — don't add per-handler try/catch just to log. 404s for routes that don't exist — pages or `/api` (vulnerability scanners probing `/.env`, `../` traversal, `/api/graphql`…) — are only counted, with the most-probed paths listed in the daily summary; Nuxt's own message for them embeds the full URL, so it's never logged. A handler's deliberate 404 ("Plan not found") is still logged.
 - Browser problems: use `reportClientError(context, err)` / `reportClientEvent(...)` / `reportAuthFailure(...)` (`utils/reportClientError.ts`) instead of a bare `console.error`. They reach the log through the rate-limited `POST /api/client-log`.
 - **Never log** tokens, request bodies, journal titles, `thoughts` or `applicationImplication` — identify entries by id. Logged paths keep only the `planID`/`passageReference` query params. User emails are fine (needed to diagnose auth).
@@ -89,15 +92,17 @@ The server writes **`logs/QTApp.log`** (`server/utils/logger.ts`, no logging dep
 
 ## Deployment
 
-Self-hosted: PM2 process `qtapp` on the production server, nginx terminating TLS (existing Let's Encrypt cert) and reverse-proxying **plain HTTP** to `127.0.0.1:3000` — Nitro does not terminate its own TLS (the old Express app did; that's gone). PM2 config lives only on the server as `ecosystem.config.cjs` (never committed — holds secrets); `ecosystem.config.cjs.example` in this repo is the template.
+**Google Cloud Run since 28 Nov 2026** (history, decisions and progress log: `docs/cloud-run-migration-plan.md`). Project `qtapp-3b06e` ("NavTechApps", also the live Firebase project and shared with other NavTech apps: only touch `qtapp`-named resources; pass `--project=qtapp-3b06e` explicitly), region `asia-southeast1`. Database: MongoDB Atlas (AWS Singapore), unchanged.
 
-**Two PM2/interpreter gotchas confirmed the hard way during the real cutover** (see `docs/migration-plan.md`'s "Cutover executed" note for the full story) — both already reflected in `ecosystem.config.cjs.example`:
-- `interpreter` **must be an absolute path** to a Node 20+ binary (e.g. the nvm-installed one). A bare `'node'` string resolves against the PM2 daemon's own long-running environment, not whatever's on `PATH` when you run `pm2 start` — silently ran under the system's old Node and crashed.
-- `exec_mode: 'fork'` with `instances: 1` is the confirmed-working combination on the production box; `'cluster'`/`'max'` did not honor the absolute interpreter path correctly there. Revisit only after confirming cluster mode respects it.
+- **Service `qtapp`**: runs as SA `qtapp-site` (only reads secret `qtapp-env`); `--min-instances=0 --max-instances=2 --cpu=1 --memory=512Mi --concurrency=80 --timeout=60`, request-based CPU, no CPU boost, public. Env `NUXT_FIREBASE_SERVICE_ACCOUNT_PATH=none,NUXT_LOG_DIR=none,NUXT_LOG_FORMAT=json`; secret `qtapp-env` mounted at `/secrets/env/app.env`. These settings live on the service and carry over to each deploy. Cold start ~4s (first visit after ~15 min idle), then ~0.1s.
+- **Image**: `Dockerfile` (Node 24 slim, only `.output`, non-root, `PORT=8080`, **`TZ=Asia/Singapore`** — SSR's "today" uses the server clock). Artifact Registry `asia-southeast1-docker.pkg.dev/qtapp-3b06e/qtapp/qtapp:<sha12>`, keeps the newest 3.
+- **Deploy**: merging into `NavigatorsTech/DevoProject` `master` runs `.github/workflows/deploy-cloudrun.yml` (also runnable by hand): build + push, deploy as a **no-traffic revision tagged `candidate`**, poll its `/api/health` (200 only with MongoDB reachable) for ~60s, then move 100% traffic to it. If the check fails, users stay on the previous revision. Auth: SA `qtapp-deployer` via WIF pool `github` / provider `navigatorstech-devoproject` (condition: that repo's id and `refs/heads/master`). Repo variables: `GCP_PROJECT_ID`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_DEPLOYER_SERVICE_ACCOUNT`.
+- **Roll back** to an earlier revision: `gcloud run revisions list --service=qtapp --region=asia-southeast1 --project=qtapp-3b06e`, then `gcloud run services update-traffic qtapp --to-revisions=<revision>=100 --region=asia-southeast1 --project=qtapp-3b06e`. (The next deploy moves traffic to the new revision again.)
+- **Domain**: Cloud Run domain mapping `qt.navigators.tech` (Google-managed cert, auto-renewed) behind the Cloudflare proxy (CNAME `ghs.googlehosted.com`). If a cert renewal ever fails, Cloudflare shows 526: grey-cloud the record while Google retries.
+- **Secrets**: change one with `gcloud secrets versions add qtapp-env --data-file=<file> --project=qtapp-3b06e`, redeploy (or `gcloud run services update qtapp …` to roll a new revision), then destroy the old version.
+- **Health/read-only checks**: `curl https://qt.navigators.tech/api/health`; `gcloud run services describe qtapp --region=asia-southeast1 --project=qtapp-3b06e`; `gcloud logging read 'resource.labels.service_name="qtapp" AND severity>=WARNING' --project=qtapp-3b06e --freshness=1d`.
 
-**PM2 only reads `ecosystem.config.cjs` when an app is *started from that file*.** `pm2 restart qtapp`, `pm2 start qtapp` (by name) and a reboot's resurrect all reuse the environment from the last start/`pm2 save` - after editing the file, run `pm2 delete qtapp && pm2 start ecosystem.config.cjs && pm2 save`. PM2 is installed under nvm on the server: load it first with `export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24`, and never `sudo pm2` (root has a separate PM2).
-
-CI (`NavigatorsTech/DevoProject`'s `.github/workflows/deploy.yml`, triggered on push to `master`): builds under Node 20 (via `actions/setup-node` for validation, `nvm` on the server for the actual restart), deploys via `git reset --hard origin/master` + `npm ci` + `npm run build` + PM2 delete/start from `ecosystem.config.cjs` + `pm2 save`, health-checks plain `http://127.0.0.1:3000/`, and rolls back on failure (verifying the rollback itself succeeded, not just attempting it).
+Before 28 Nov 2026 production ran on a self-hosted server (PM2 + nginx, deployed over SSH by the now-removed `deploy.yml`); `ecosystem.config.cjs.example` is kept only as a record of that setup.
 
 ## Conventions & gotchas
 

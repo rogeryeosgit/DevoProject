@@ -141,4 +141,8 @@ npm run start
 
 The server writes `logs/QTApp.log` (Singapore-time timestamps, one file per week, kept for a year). When a user reports an "Error ref: XXXXXX", find it with `grep XXXXXX logs/QTApp*.log`. Set `NUXT_LOG_LEVEL=debug` in `.env` for more detail locally. See the Logging section of `CLAUDE.md` for everything that's logged and the settings.
 
+### Production
+
+Since 28 Nov 2026 https://qt.navigators.tech runs on **Google Cloud Run** (project `qtapp-3b06e`, region `asia-southeast1`), built from the `Dockerfile`. Merging into `NavigatorsTech/DevoProject` `master` deploys it (`.github/workflows/deploy-cloudrun.yml`; a new version only gets traffic after its `/api/health` passes). Production logs are in Cloud Logging, not a file: find an error ref with `jsonPayload.ref="XXXXXX"` in Logs Explorer. Details: the Deployment section of `CLAUDE.md` and `docs/cloud-run-migration-plan.md`.
+
 Created using Nuxt, check out [Nuxt.js docs](https://nuxtjs.org).
