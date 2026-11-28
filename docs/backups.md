@@ -14,6 +14,7 @@ Set up 29 Nov 2026 (see `docs/database-cost-options.md` for why). These run alon
 | Kept | **30 days** (bucket lifecycle rule), plus 7 days of soft delete after that |
 | Atlas user | `qtapp-backup`: `read` on `devoProjDB` and `devoProjDB_staging` only (checked: writes are refused). Its connection string is the secret `qtapp-backup-uri` |
 | Job account | `qtapp-backup-job`: reads `qtapp-backup-uri`; on the bucket only `objectCreator` + `objectViewer`, so it can add backups but **can't overwrite or delete them** (each run writes to its own `<HHMM>` folder for that reason); `run.invoker` on the job (used by the scheduler) |
+| Alerts | Email to **contact@navigators.tech** (Cloud Monitoring channel "QT app alerts"): policy **"QT app: nightly DB backup failed"** (any failed execution of `qtapp-db-backup`) and **"QT app: nightly DB backup could not be started"** (Cloud Scheduler error for `qtapp-db-backup-nightly`). Tested 29 Nov 2026 with one deliberately failing run (`--args="-c,…; exit 1"`, an override for that run only) |
 | Cost | A few MB a day, about 100 MB held at any time: cents a month |
 
 **Restore drill, done 29 Nov 2026:** the first backup was restored into a throwaway database on the local MongoDB.
