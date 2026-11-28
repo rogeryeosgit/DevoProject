@@ -1,15 +1,18 @@
-# Builds the container image and deploys it to STAGING (Cloud Run service
-# `qtapp-staging`: its own database and the dev Firebase project). Runs on
+# Builds the container image and deploys it to STAGING: Cloud Run service
+# `qtapp-staging` in the dev project `navtech-dev-apps` (its own database and
+# the dev Firebase project). Images go to that project's registry. Runs on
 # every push to master here, i.e. when a PR from rogeryeosgit is merged, and
 # can be re-run by hand. Production is a separate, manual step: "Promote to
-# production" (promote-production.yml) sends the image staging runs to `qtapp`.
+# production" (promote-production.yml) copies the image staging runs into the
+# production project and deploys it to `qtapp`.
 #
 # Safety net (scripts/cloudrun-deploy.sh): the new revision starts with no
 # traffic and only takes over once its own /api/health answers 200.
 #
-# Auth is keyless (Workload Identity Federation), and only this repository's
-# master branch may use it. Each service's settings (service account, secrets,
-# env, scaling) live on the service itself and carry over to each new revision.
+# Auth is keyless (Workload Identity Federation in the dev project), and only
+# this repository's master branch may use it. Each service's settings (service
+# account, secrets, env, scaling) live on the service itself and carry over to
+# each new revision.
 name: Deploy to staging
 
 on:
@@ -26,9 +29,9 @@ permissions:
   id-token: write
 
 env:
-  PROJECT: ${{ vars.GCP_PROJECT_ID }}
+  PROJECT: ${{ vars.GCP_STAGING_PROJECT_ID }}
   REGION: asia-southeast1
-  IMAGE: asia-southeast1-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/qtapp/qtapp
+  IMAGE: asia-southeast1-docker.pkg.dev/${{ vars.GCP_STAGING_PROJECT_ID }}/qtapp/qtapp
 
 jobs:
   deploy:
@@ -41,8 +44,8 @@ jobs:
 
       - uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+          workload_identity_provider: ${{ vars.GCP_STAGING_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_STAGING_DEPLOYER_SERVICE_ACCOUNT }}
 
       - uses: google-github-actions/setup-gcloud@v2
 

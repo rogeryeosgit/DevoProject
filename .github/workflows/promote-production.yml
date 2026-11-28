@@ -1,10 +1,14 @@
-# PRODUCTION deploy (qt.navigators.tech, Cloud Run service `qtapp`). Manual
-# only: Actions → "Promote to production" → Run workflow.
+# PRODUCTION deploy (qt.navigators.tech, Cloud Run service `qtapp` in project
+# qtapp-3b06e). Manual only: Actions → "Promote to production" → Run workflow.
 #
-# By default it promotes exactly the image staging is running now - the one
-# you tested - rather than rebuilding. To roll forward/back to another build,
-# give its image tag (the first 12 characters of a commit SHA, as listed in
-# Artifact Registry; only the newest 3 builds are kept).
+# By default it promotes exactly the image staging is serving now - the one
+# you tested - rather than rebuilding: it's copied unchanged (same digest) from
+# the dev project's registry (navtech-dev-apps) into production's, then
+# deployed. Production never runs an image straight out of the dev project.
+#
+# To roll back (or forward) to another build that has already been promoted,
+# give its image tag - the first 12 characters of the commit SHA, as listed in
+# production's Artifact Registry (only the newest 3 are kept).
 #
 # Same safety net as staging (scripts/cloudrun-deploy.sh): the new revision
 # starts with no traffic and only takes over once its /api/health answers 200.
@@ -14,7 +18,7 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: 'Image tag to deploy (leave empty for "whatever staging runs now")'
+        description: 'Roll back/forward to this already-promoted image tag (leave empty to promote what staging runs now)'
         required: false
         default: ''
 
@@ -30,16 +34,20 @@ env:
   PROJECT: ${{ vars.GCP_PROJECT_ID }}
   REGION: asia-southeast1
   IMAGE: asia-southeast1-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/qtapp/qtapp
+  STAGING_PROJECT: ${{ vars.GCP_STAGING_PROJECT_ID }}
+  STAGING_IMAGE: asia-southeast1-docker.pkg.dev/${{ vars.GCP_STAGING_PROJECT_ID }}/qtapp/qtapp
 
 jobs:
   promote:
     name: Deploy to production
     if: github.repository == 'NavigatorsTech/DevoProject'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
 
+      # The production deployer: writes production's registry and service, and
+      # may only read staging's registry and service.
       - uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
@@ -51,16 +59,32 @@ jobs:
         env:
           IMAGE_TAG: ${{ inputs.image_tag }}
         run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
           if [ -n "$IMAGE_TAG" ]; then
             image="$IMAGE:$IMAGE_TAG"
             gcloud artifacts docker images describe "$image" --format='value(image_summary.digest)' > /dev/null
+            echo "Rolling to already-promoted $image"
           else
-            # The image of the revision serving staging's traffic.
-            staging=$(gcloud run services describe qtapp-staging --project="$PROJECT" --region="$REGION" --format=json)
+            # The image (by digest) of the revision serving staging's traffic,
+            # and the commit tag it was built under.
+            staging=$(gcloud run services describe qtapp-staging --project="$STAGING_PROJECT" --region="$REGION" --format=json)
             serving=$(jq -r '[.status.traffic[] | select(.percent == 100)][0].revisionName' <<< "$staging")
-            image=$(gcloud run revisions describe "$serving" --project="$PROJECT" --region="$REGION" --format='value(spec.containers[0].image)')
+            # Cloud Run's v2 API nests revisions under their service, so the
+            # read-only role on qtapp-staging alone is enough to read this.
+            source=$(curl -fsS -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+              "https://run.googleapis.com/v2/projects/$STAGING_PROJECT/locations/$REGION/services/qtapp-staging/revisions/$serving" \
+              | jq -r '.containers[0].image')
+            digest="${source##*@}"
+            tag=$(gcloud artifacts docker tags list "$STAGING_IMAGE" --format=json \
+              | jq -r --arg d "$digest" '[.[] | select(.version | endswith($d)) | .tag | split("/") | last][0] // empty')
+            [ -n "$tag" ] || { echo "::error::No tag found for $source in staging's registry"; exit 1; }
+            # crane copies the image unchanged, so production runs the exact
+            # bytes staging was tested with.
+            go install github.com/google/go-containerregistry/cmd/crane@v0.20.3
+            "$(go env GOPATH)/bin/crane" copy "$STAGING_IMAGE@$digest" "$IMAGE:$tag"
+            image="$IMAGE@$digest"
+            echo "Promoting staging's $serving ($tag, $digest)"
           fi
-          echo "Promoting $image"
           echo "PROMOTE_IMAGE=$image" >> "$GITHUB_ENV"
 
       - name: Deploy to qtapp (health-gated)
