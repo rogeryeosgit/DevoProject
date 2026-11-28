@@ -9,9 +9,13 @@ builds, one secret per app, cost controls). **The database stays on MongoDB Atla
 same connection string; only Atlas's network access list changes.
 
 **Decisions (Roger, 28 Nov 2026):**
-- **Project:** `NavTechApps` under **Roger's personal Google account**. This PC's gcloud is currently logged in as a different
-  account, and the project isn't visible yet.
-- **Atlas access:** allow from anywhere (`0.0.0.0/0`). No Cloud NAT or static IP.
+- **Project:** `qtapp-3b06e` ("NavTechApps", Roger's personal Google account). It's also the **live Firebase project**,
+  and will host other NavTech projects; its own billing account has a $20/month budget. Only add or change
+  `qtapp`-named resources there.
+- **Git flow, unchanged:** development happens in `rogeryeosgit/DevoProject`; production deploys only when Roger merges
+  into `NavigatorsTech/DevoProject` master.
+- **Atlas access:** allow from anywhere (`0.0.0.0/0`, already set). No Cloud NAT or static IP. The cluster is on AWS
+  Singapore (ap-southeast-1), close to `asia-southeast1`.
 - **Scaling:** scale to zero (`min-instances 0`). The first visit after an idle spell takes about 3–6s longer.
 - **Deploys:** automatic when a PR is merged into `NavigatorsTech/DevoProject` master. The new version only gets
   traffic after `/api/health` passes on it.
@@ -25,7 +29,7 @@ handled by Nitro's `close` hook, secrets already via `NUXT_*` env vars):
 | SSR "today" uses the server's local date (`server/api/passages/today.get.ts:39`) | The container runs in UTC. Between 00:00 and 08:00 Singapore time the first paint would show yesterday's passage. | Set `TZ=Asia/Singapore` in the image (same as the VPS today) |
 | Daily SUMMARY on a midnight timer (`server/plugins/logging.ts:164`) | Scale-to-zero and throttled CPU between requests mean the timer may never fire | Write the summary on the first request after midnight SGT and when an instance shuts down |
 | `appVersion` from `git rev-parse` (`nuxt.config.ts:7`) | No `.git` inside the Docker build | Fall back to an `APP_GIT_SHA` build argument |
-| `fb-service-account.json` read from a file (`server/plugins/firebase-admin.ts`) | — | Mount it from Secret Manager as a file. `NUXT_FIREBASE_SERVICE_ACCOUNT_PATH` already supports this, so no code change. |
+| `fb-service-account.json` read from a file (`server/plugins/firebase-admin.ts`) | — | **No key needed** (found 28 Nov): the server only verifies sign-in tokens, which needs just the project ID. `NUXT_FIREBASE_SERVICE_ACCOUNT_PATH=none` (`631318f`). |
 | In-memory caches and rate limits (ESV cache, token cache, client-log limits, once-a-day warnings) | Kept per instance and lost on scale-to-zero | Acceptable: a few extra ESV calls a day, well under ESV's limits. No change. |
 | Client IP for rate limiting (`getRequestIP` with X-Forwarded-For) | Cloudflare → Google adds to the chain; the first entry is still the visitor | No change; check it in testing |
 
@@ -41,8 +45,8 @@ handled by Nitro's `close` hook, secrets already via `NUXT_*` env vars):
 3. **Artifact Registry repo `qtapp`** (Docker, asia-southeast1). Set the cleanup policy **before the first push**:
    keep the 3 newest images, and delete untagged images older than 7 days.
 4. **Service accounts:**
-   - `qtapp-site`, the runtime account: only `secretAccessor` on its two secrets.
-   - `github-deployer`: `artifactregistry.writer` on the `qtapp` repo, `run.developer` on the `qtapp` service, and
+   - `qtapp-site`, the runtime account: only `secretAccessor` on its secret.
+   - `qtapp-deployer`: `artifactregistry.writer` on the `qtapp` repo, `run.developer` on the `qtapp` service, and
      `iam.serviceAccountUser` on `qtapp-site`.
    - Never use the default compute account.
 5. **Workload Identity Federation:** pool `github`, provider `navigatorstech-devoproject`. Condition:
@@ -97,15 +101,15 @@ handled by Nitro's `close` hook, secrets already via `NUXT_*` env vars):
 ## Phase 2: First deploy, tested on the run.app URL (the live site stays on the VPS)
 1. **Secrets** (Roger provides the production values; I only ever print key names):
    - `qtapp-env`: one dotenv file with `NUXT_MONGODB_ACCESS`, `NUXT_MONGOOSE_SECRET`, `NUXT_ESV_API_KEY`,
-     `NUXT_CACHE_TTL=86400`, `NUXT_LOG_DIR=none`, `NUXT_LOG_FORMAT=json`.
-   - `qtapp-firebase-sa`: the production service-account JSON.
-   - One active version each; destroy old versions after any update.
+     `NUXT_CACHE_TTL=86400`.
+   - One active version; destroy old versions after any update. (No Firebase key secret, see above.)
 2. **Service `qtapp`:**
    - `--region asia-southeast1 --service-account qtapp-site`.
    - `--min-instances 0 --max-instances 2 --cpu 1 --memory 512Mi --concurrency 80 --timeout 60`.
    - Request-based CPU, no CPU boost, `--allow-unauthenticated`.
-   - `--set-secrets /secrets/env/app.env=qtapp-env:latest,/secrets/firebase/sa.json=qtapp-firebase-sa:latest`.
-   - `--set-env-vars NUXT_FIREBASE_SERVICE_ACCOUNT_PATH=/secrets/firebase/sa.json`.
+   - `--set-secrets /secrets/env/app.env=qtapp-env:latest`.
+   - `--set-env-vars NUXT_FIREBASE_SERVICE_ACCOUNT_PATH=none,NUXT_LOG_DIR=none,NUXT_LOG_FORMAT=json`.
+   - Then give `qtapp-deployer` `run.developer` on this service only.
    - Max 2 instead of 1: one slow instance doesn't stall everyone, and runaway cost is still capped.
 3. **Roger:** temporarily add the run.app hostname to Firebase Auth's authorised domains, for Google sign-in.
 4. **Tests on the run.app URL** (production database, so only Roger's own account, and test entries deleted
@@ -163,10 +167,10 @@ handled by Nitro's `close` hook, secrets already via `NUXT_*` env vars):
 ## Cost controls (checked at each phase)
 | Control | Setting |
 |---|---|
-| Budget alert | $5/month on NavTechApps (Phase 0) |
+| Budget alert | $20/month on NavTechApps' billing account (Roger, 28 Nov; shared with other NavTech projects) |
 | Cloud Run | min 0 / max 2, request-based CPU, 512Mi: within the free tier at QT app traffic |
 | Artifact Registry | keep 3 images, untagged deleted after 7 days; policy set before the first push |
-| Secret Manager | 2 secrets, one active version each, old versions destroyed |
+| Secret Manager | 1 secret (`qtapp-env`), one active version, old versions destroyed |
 | Builds | GitHub Actions (free), no Cloud Build |
 | Networking | no load balancer, NAT or static IP; domain mapping only |
 | Logs | 365-day bucket for the qtapp service only (about cents/month) |
@@ -188,3 +192,4 @@ handled by Nitro's `close` hook, secrets already via `NUXT_*` env vars):
 |---|---|---|
 | 2026-11-28 | — | Plan written and approved by Roger. Phase 1 Round C of the roadmap is on hold until the move is done. |
 | 2026-11-28 | 1 | **Steps 1–5 done** (local commits `38afe0b` Dockerfile, `48bfd2b` APP_GIT_SHA, `5537834` JSON logging, `e27f7fa` request-driven summary, `7af20b3` manual Cloud Run workflow). Tested on this PC with the built output: the container's start command loads secrets from a dotenv file, serves on 8080, `TZ=Asia/Singapore` gives the Singapore day at 04:30 SGT (UTC gave the day before), `NUXT_LOG_DIR=none` + `NUXT_LOG_FORMAT=json` writes valid JSON lines with severity and ref and no files, dev text mode unchanged, and the summary is written after a (faked) midnight and on shutdown. The image itself is first built by Actions (no Docker access on this PC). Step 6 (Mongo pool options) only if Phase 2 shows a need. **Note:** `workflow_dispatch` only works once the workflow is on NavigatorsTech's master, so Phase 2 starts with merging these commits; they're safe on the VPS (file logging and the summary behave the same there). |
+| 2026-11-28 | 0 | **Done.** Billing on, budget $20 (Roger). APIs enabled (Run, Artifact Registry, Secret Manager, IAM, IAM Credentials, STS). Artifact Registry `qtapp` (asia-southeast1): keep newest 3, delete the rest after 7 days. SAs `qtapp-site` (no roles yet) and `qtapp-deployer` (writer on `qtapp` registry, serviceAccountUser on `qtapp-site`; `run.developer` added on the service in Phase 2). WIF pool `github`, provider `navigatorstech-devoproject` (condition: NavigatorsTech/DevoProject's repository and owner **ids** and `refs/heads/master`), bound to `qtapp-deployer` for that repository id only. Log bucket `qtapp-logs` (asia-southeast1, 365 days) + sink `qtapp-logs-1y` for the `qtapp` service (logs also stay in `_Default` for 30 days, so Logs Explorer shows them by default). Also `631318f`: firebase-admin runs without a key on Cloud Run, so only one secret is needed. |
