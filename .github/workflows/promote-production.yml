@@ -10,6 +10,12 @@
 # give its image tag - the first 12 characters of the commit SHA, as listed in
 # production's Artifact Registry (only the newest 3 are kept).
 #
+# Approval: runs started by rogeryeosgit use the GitHub environment
+# `production-direct` and deploy straight away; runs started by anyone else
+# (including a re-run of one of his) use `production`, which waits for his
+# approval. Production's keyless login only accepts `production`, or
+# `production-direct` when GitHub's token says the run was his.
+#
 # Same safety net as staging (scripts/cloudrun-deploy.sh): the new revision
 # starts with no traffic and only takes over once its /api/health answers 200.
 name: Promote to production
@@ -41,6 +47,7 @@ jobs:
   promote:
     name: Deploy to production
     if: github.repository == 'NavigatorsTech/DevoProject'
+    environment: ${{ github.triggering_actor == 'rogeryeosgit' && 'production-direct' || 'production' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
