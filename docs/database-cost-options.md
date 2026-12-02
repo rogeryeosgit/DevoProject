@@ -121,7 +121,7 @@ Zero effort, and automatic backups included. Costs US$96/year.
   5. **Production** at 01:00 SGT, with no traffic in the previous 10 minutes: final `--drop` copy at 00:59:31, `qtapp-env` v2 → QTFree, new revision `qtapp-00014-fip` health-checked on its candidate URL, then 100% at 01:00:42. A full document-by-document comparison of Flex and QTFree afterwards: identical (2 plans, 83 users, 2,960 entries), so nothing written in the 71-second window was missed. No errors since.
   6. Nightly backup switched (`qtapp-backup-uri` v2 → QTFree); a run from QTFree completed.
   - **Fallback until Flex is deleted:** version 1 of `qtapp-env`, `qtapp-staging-env` and `qtapp-backup-uri` still points at Flex (`FirstCluster`, untouched). To roll back: add a new secret version with v1's content and roll a revision (and first copy anything written to QTFree since 01:00 on 29 Nov back to Flex).
-  - **Next (about 6 Dec, Roger's go-ahead):** delete the Flex cluster `FirstCluster` (that's when the US$8/month stops) and destroy the v1 secret versions.
+  - **3 Dec 2026 — finished:** Roger deleted the Flex cluster `FirstCluster`, so the US$8/month stops. Version 1 of `qtapp-env`, `qtapp-backup-uri` and `qtapp-staging-env` (the Flex connection strings) was destroyed after checking that every service and the backup job read `latest` (v2, QTFree). Both sites healthy and a backup run succeeded afterwards.
 
 ## Recommendation
 

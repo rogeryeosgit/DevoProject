@@ -1,7 +1,8 @@
 # QT app database backups
 
-Set up 29 Nov 2026 (see `docs/database-cost-options.md` for why). These run alongside Atlas Flex's own snapshots
-(daily, kept 8 days) and are meant to replace them if the cluster moves to Atlas Free (M0), which has none.
+Set up 29 Nov 2026 (see `docs/database-cost-options.md` for why). Since the move to the free Atlas cluster `QTFree`
+(29 Nov) and the deletion of the Flex cluster (3 Dec), **these are the only backups**: M0 has none of its own. Act
+on any failure alert.
 
 ## What runs
 

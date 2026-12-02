@@ -229,6 +229,12 @@ approve before building. New UI code should report failures with `reportClientEr
 | **Small wins** | "sharing…" (Done, but clipboard only) | After login, **go straight to writing** (Notion). Upgrade Share to `navigator.share()` (opens the WhatsApp/Telegram share sheet) with a clipboard fallback. Double-tap to collapse the passage card (board). |
 
 ## Phase 3: Backlog (board "To do", larger or exploratory; pick case by case)
+- **Health check on a cold start** (noted 3 Dec 2026): the first `/api/health` after Cloud Run wakes an instance can
+  answer 503 while MongoDB is still connecting (about 0.5–2s). Make it wait up to ~2s for the first connection
+  before reporting the database down (`server/api/health.get.ts`).
+- **Reload after a deploy replaced the code files** (seen 28 Nov and 2 Dec 2026): a page left open across a deploy
+  fails with "Importing a module script failed" when it loads its next code file. Have the app reload itself
+  quietly when that happens (Nuxt's chunk-error handling / `vite:preloadError`).
 - **Journal entries without a passage** (ETWG, prayer list): make `passageReference` optional, plus an entry `type`
   on the QTEntry model.
 - **Other Bible versions** (board and Notion): licensing first (api.bible etc.), then a `version` preference on User.
