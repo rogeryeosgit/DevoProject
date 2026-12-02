@@ -105,7 +105,7 @@ The server writes **`logs/QTApp.log`** (`server/utils/logger.ts`, no logging dep
 - **Database backups**: nightly at 03:00 SGT, Cloud Run Job `qtapp-db-backup` (`deploy/backup-job.yaml`) → `gs://qtapp-3b06e-backups/daily/<date>/<HHMM>/`, kept 30 days, read-only Atlas user `qtapp-backup`. How to check and restore: **`docs/backups.md`**.
 - **Health/read-only checks**: `curl https://qt.navigators.tech/api/health`; `gcloud run services describe qtapp --region=asia-southeast1 --project=qtapp-3b06e`; `gcloud logging read 'resource.labels.service_name="qtapp" AND severity>=WARNING' --project=qtapp-3b06e --freshness=1d`.
 
-Before 28 Nov 2026 production ran on a self-hosted server (PM2 + nginx, deployed over SSH by the now-removed `deploy.yml`); `ecosystem.config.cjs.example` is kept only as a record of that setup.
+Before 28 Nov 2026 production ran on a self-hosted server (PM2 + nginx, deployed over SSH by the now-removed `deploy.yml`); that server was deleted on 3 Dec 2026, and `ecosystem.config.cjs.example` is kept only as a record of that setup.
 
 ## Conventions & gotchas
 

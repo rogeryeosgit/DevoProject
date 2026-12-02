@@ -1,10 +1,11 @@
 # QT App (DevoProject): plan for the next stage
 
-## ▶ Pick up here (last updated 28 Nov 2026)
-- **Current priority: moving production to Google Cloud Run**, see `docs/cloud-run-migration-plan.md` (its progress
-  log at the bottom says which phase is next). Everything below is **on hold** until that's done.
+## ▶ Pick up here (last updated 3 Dec 2026)
+- **Done (28 Nov – 3 Dec 2026): production moved to Google Cloud Run** with staging in the dev project, approvals,
+  the free Atlas cluster and nightly backups (`docs/cloud-run-migration-plan.md`, `docs/backups.md`,
+  `docs/database-cost-options.md`). The old server and the Flex cluster are deleted.
 - Deployed 23 Oct 2026: Rounds A and B, the journal-entry page fix (`fe52fe1`) and the 5s database timeout.
-- **After the move: Phase 1, Round C** (plan editor fixes: C2 and C3; C1 dropped), see "Phase 1 rounds" below.
+- **Next: Phase 1, Round C** (plan editor fixes: C2 and C3; C1 dropped), see "Phase 1 rounds" below.
 - **Phase 0:** done, except item 1 (struck out by Roger).
 
 ## How we work (agreed with Roger)
