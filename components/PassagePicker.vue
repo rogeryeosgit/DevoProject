@@ -38,7 +38,7 @@
         variant="outlined"
         density="compact"
       />
-      <v-select v-else v-model="eV" :items="verseList(chosenChapter[0])" variant="outlined" density="compact" />
+      <v-select v-else v-model="eV" :items="endVersesSameChapter" variant="outlined" density="compact" />
     </div>
   </div>
 </template>
@@ -100,6 +100,15 @@ function verseList(n: number | undefined): string[] {
   }
   return list
 }
+
+const verseNumber = (v: string) => Number(v.substring(6))
+
+// Within one chapter the passage can't end before it starts: earlier verses
+// aren't offered, and the end moves along if the start is set past it.
+const endVersesSameChapter = computed(() => verseList(chosenChapter.value[0]).slice(verseNumber(sV.value) - 1))
+watch(sV, (start) => {
+  if (chosenChapter.value.length === 1 && verseNumber(eV.value) < verseNumber(start)) eV.value = start
+})
 
 const anyChapterSelected = computed(() => Object.values(ccSelected.value).some((v) => v === true))
 const canAdvance = computed(() => currentStep.value === 2 && anyChapterSelected.value)
