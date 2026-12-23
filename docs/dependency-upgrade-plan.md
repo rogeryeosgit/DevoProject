@@ -145,6 +145,23 @@ PRs — apply updates by hand (`npm audit fix` / version bumps) and close its PR
     code in tooling, never called with request input.
     Tested: typecheck, build, and against the local DB: health, home, passage, sign-in/provisioning,
     plans, and journal create/read/edit/list/delete (fields still encrypted at rest).
+  - **Update 2026-12-23:** Dependabot PRs #69-#75 (rogeryeosgit), again applied by hand as one targeted
+    update and then closed. In range: `mongoose` 8.24.11 -> 8.24.15, `websocket-driver` 0.7.5 -> 0.8.3,
+    `ws` 8.23.4, `cross-spawn` 7.1.2, `protobufjs` 7.6.6, `terser` 5.51.4, `serialize-javascript` 7.1.6,
+    `glob` 14.0.9, `minimatch` 11.0.22. Two new `overrides`:
+    - `mongodb: ~6.22.0` (mongoose 8 pins `~6.20.0`): fixes GHSA-77w5-j825-v4qm. Drop it when mongoose
+      moves to 9.
+    - `tar: ^8.0.2` (`@mapbox/node-pre-gyp` asks for 7): build tooling only.
+    **PR #74 was not applied as proposed:** it jumps to mongoose 9, which stays gated on the encryption
+    round trip in staging (Phase 3 below). So one critical alert **stays open**: GHSA-qmhq-mh7j-xr7c
+    (`mongodb` < 7.8.0). A forged DNS SRV answer can send a `mongodb+srv://` client to another host, and
+    production's connection string is `mongodb+srv://`. It needs control of the DNS replies Cloud Run
+    gets, so it's unlikely. Fixes: mongoose 9, or a plain `mongodb://` host list in `qtapp-env`.
+    Also still open: `mongodb` GHSA-c5cf-gf4q-92vj (needs 7.9; OIDC logins only, unused here),
+    `@grpc/grpc-js` via `firebase` (same decision as above), and glob 10 / minimatch 9 and 10 inside
+    `rimraf` and `readdir-glob` (tooling, never given request input).
+    Tested: `npm ci`, typecheck, build, and a headless-Chrome run of the logged-in flows against the
+    local DB (sign-in, journal create/list/open/edit/delete, encrypted at rest, plan create/view/delete).
 
 - [x] **Phase 1** — Low-risk dependency bumps (batch together) — **done 2026-07-24**
   - `nuxt` 4.4.8 → 4.5.0 (minor) ✓
