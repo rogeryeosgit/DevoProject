@@ -1,5 +1,6 @@
 import { tryGetEmail } from '../utils/auth'
 import { logger, logStats, safePath } from '../utils/logger'
+import { createRateLimiter, visitorIp } from '../utils/rateLimit'
 
 // Receives problem reports from browsers (utils/reportClientError.ts) and
 // writes them to QTApp.log as CLIENT: lines - errors that otherwise only
@@ -16,7 +17,7 @@ const REPORTS_PER_WINDOW = 20
 const GLOBAL_PER_WINDOW = 300
 const LEVELS = ['info', 'warn', 'error'] as const
 
-const perIp = new Map<string, { count: number; windowStart: number }>()
+const allowVisitor = createRateLimiter({ windowMs: WINDOW_MS, max: REPORTS_PER_WINDOW })
 let globalWindow = { count: 0, windowStart: 0, warned: false }
 
 function allow(ip: string, now: number): boolean {
@@ -28,13 +29,7 @@ function allow(ip: string, now: number): boolean {
     }
     return false
   }
-  if (perIp.size > 5000) perIp.clear() // bounded memory; the global limit still holds
-  const entry = perIp.get(ip)
-  if (!entry || now - entry.windowStart > WINDOW_MS) {
-    perIp.set(ip, { count: 1, windowStart: now })
-    return true
-  }
-  return ++entry.count <= REPORTS_PER_WINDOW
+  return allowVisitor(ip, now)
 }
 
 const clip = (value: unknown, max: number) =>
@@ -45,7 +40,7 @@ export default defineEventHandler(async (event) => {
     setResponseStatus(event, 413)
     return null
   }
-  if (!allow(getRequestIP(event, { xForwardedFor: true }) ?? 'unknown', Date.now())) {
+  if (!allow(visitorIp(event), Date.now())) {
     setResponseStatus(event, 429)
     return null
   }
