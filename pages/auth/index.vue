@@ -50,18 +50,19 @@
 </template>
 
 <script setup lang="ts">
-import { sendPasswordResetEmail, type Auth } from 'firebase/auth'
+import { onAuthStateChanged, sendPasswordResetEmail, type Auth } from 'firebase/auth'
 import { authContinueUrl } from '~/stores/user'
 
 const userStore = useUserStore()
 const route = useRoute()
 
 // Where login-check was sending this visitor before it brought them here.
-// Only a path within this app counts, never another site.
-const returnTo = (() => {
+// Only a path within this app counts, never another site. Computed, because
+// tapping Journal or Plans while already on this page only changes the query.
+const returnTo = computed(() => {
   const target = route.query.redirect
   return typeof target === 'string' && /^\/(?![/\\])/.test(target) ? target : null
-})()
+})
 
 const lazyForm = ref()
 const showPassword = ref(false)
@@ -95,16 +96,33 @@ let signingIn = false
 // Firebase session. Once plugins/firebase.client.ts has put that session back,
 // carry on to the page they wanted. Stops the moment they use the form, since
 // login() and friends own the navigation from then on (see above).
-if (returnTo) {
-  onMounted(() => {
-    watch(
-      () => userStore.isAuthenticated,
-      (isAuthenticated) => {
-        if (isAuthenticated && !signingIn) navigateTo(returnTo, { replace: true })
-      },
-      { immediate: true }
-    )
+// If there's no session to restore, say why they're here instead. Waiting for
+// Firebase's answer keeps the message from flashing up for signed-in people.
+let stopAuthListener: (() => void) | undefined
+onMounted(() => {
+  watch(
+    [() => userStore.isAuthenticated, returnTo],
+    ([isAuthenticated, target]) => {
+      if (isAuthenticated && target && !signingIn) navigateTo(target, { replace: true })
+    },
+    { immediate: true }
+  )
+
+  const auth = useNuxtApp().$firebaseAuth as Auth
+  // Also fires if the 3-day idle cap signs a restored session out again.
+  stopAuthListener = onAuthStateChanged(auth, (user) => {
+    if (!user) explainLoginNeeded()
   })
+  watch(returnTo, () => {
+    if (!auth.currentUser) explainLoginNeeded()
+  })
+})
+onBeforeUnmount(() => stopAuthListener?.())
+
+function explainLoginNeeded() {
+  if (!returnTo.value || signingIn) return
+  if (returnTo.value.startsWith('/journalList')) showSnack('Please log in to see your journal entries.', 'info')
+  else if (returnTo.value.startsWith('/plansList')) showSnack('Please log in to see your plans.', 'info')
 }
 
 async function login() {
@@ -118,7 +136,7 @@ async function login() {
     // registration flow for someone who's just trying to log in.
     return
   }
-  navigateTo(returnTo ?? '/')
+  navigateTo(returnTo.value ?? '/')
 }
 
 async function register() {
@@ -137,7 +155,7 @@ async function loginWithGoogle() {
   signingIn = true
   const ok = await userStore.authenticateWithGoogle()
   if (!ok) return
-  navigateTo(returnTo ?? '/')
+  navigateTo(returnTo.value ?? '/')
 }
 
 async function passwordReset() {
