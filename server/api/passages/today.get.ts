@@ -54,10 +54,10 @@ function getDefaultPassage(dayIndex: number): string {
 // SSR-preloaded passage (resolved against the *server's* day, since no client
 // day was known yet) apart from one resolved against its own local day - see
 // stores/passage.ts / pages/index.vue's mount reconcile. Spread, not mutate:
-// getPassage's return value is a shared object cached across requests.
+// requests arriving together share getPassage's return value.
 async function respondWith(reference: string, dayIndex: number) {
   try {
-    const passage = await getPassage(reference) as Record<string, unknown>
+    const passage = await getPassage(reference, { makeRoom: true })
     return { ...passage, day: dayIndex }
   } catch {
     // The ESV API is down (logged in bible-retrieval.ts). The reference alone

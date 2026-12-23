@@ -10,6 +10,9 @@
 - **Done 23 Dec 2026, deployed to production (`8d263a0`): C2 and the journal Cancel confirmation.**
 - **Done 23 Dec 2026, deployed to production (`121e248`): C3 and C4.** Round C is complete.
 - **Done 23 Dec 2026, pushed to rogeryeosgit, not deployed yet: Round D, D1-D6.** D7 closed without changes.
+- **Done 23 Dec 2026, committed locally, not pushed: the "QT App" title links home, and the ESV passage store**
+  ("extra" rows under D). ⚠ **Before the store reaches staging (also backed up), apply the changed backup job** (it skips the
+  store's collection): `gcloud run jobs replace deploy/backup-job.yaml --project=qtapp-3b06e --region=asia-southeast1`.
 - **Next: Phase 1, Round E** (safety net), see "Phase 1 rounds" below.
 - **Phase 0:** done, except item 1 (struck out by Roger).
 
@@ -59,6 +62,8 @@
 | | D5 | Database down: 503 at once and a "try again" page. ESV down: reference shown, journaling still works. Token cache bounded | ✅ `94e8298`, `ec2a871` |
 | | D6 | Today's passage limited to 300 requests/minute per visitor, in the app (`server/middleware/rate-limit.ts`) | ✅ `bc6deed` |
 | | D7 | Firebase API key and authorised domains: nothing to change for now (Roger, 23 Dec), see "D7 findings" below | ✅ closed |
+| | extra | The "QT App" title links to the home page, asking first if there's unsaved work (Roger, 23 Dec) | ✅ `0d79c47` |
+| | extra | Passage text kept in MongoDB for up to a day, at most 150 verses (ESV allows 500). 88% of ESV calls were repeats, because Cloud Run stopping idle instances emptied the in-memory cache. See "ESV passage store" in `CLAUDE.md` | ✅ this commit |
 | **E: safety net (NEXT)** | E1 | CI on every push to `master`: build, typecheck, audit (`.github/workflows/ci.yml`) | ⬜ |
 | | E2 | `typeCheck` on in `nuxt.config.ts`; type the store state | ⬜ |
 | | E3 | Refresh outdated docs: README setup; Node version and endpoint list in `CLAUDE.md` | ⬜ |

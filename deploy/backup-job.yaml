@@ -44,8 +44,10 @@ spec:
                   run=$day/$(date -u -d '+8 hours' +%H%M)
                   out=/backup/daily/$run
                   mkdir -p "$out"
+                  # passagecache is Bible text: ESV's terms limit how much may be
+                  # stored, so it must never pile up in the backups.
                   for db in devoProjDB devoProjDB_staging; do
-                    mongodump --uri="$uri" --db="$db" --archive="/tmp/$db.archive.gz" --gzip --quiet
+                    mongodump --uri="$uri" --db="$db" --excludeCollection=passagecache --archive="/tmp/$db.archive.gz" --gzip --quiet
                     cp "/tmp/$db.archive.gz" "$out/$db.archive.gz"
                     echo "BACKUP: $db -> gs://qtapp-3b06e-backups/daily/$run/$db.archive.gz ($(stat -c %s "/tmp/$db.archive.gz") bytes)"
                   done

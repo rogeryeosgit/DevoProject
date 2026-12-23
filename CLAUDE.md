@@ -23,7 +23,7 @@ The live plan is **`docs/nextupdateOct2026.md`** (and, while it's in progress, t
 - **Nuxt 4** (`^4.0.0`), **Vue 3**, SSR (`ssr: true`) — NOT React, NOT Nuxt 2 anymore.
 - **Vuetify 3** (via `vuetify-nuxt-module`) for UI (Material Design). Styling is almost entirely Vuetify utility/component classes + theme colors in `nuxt.config.ts`; there is almost no custom CSS.
 - **Pinia** for state (`stores/` dir, one module per namespace), **file-based routing** (`pages/` dir, Nuxt 4's `[param]` bracket syntax for dynamic routes — not the old `_param` underscore convention).
-- Backend: **Nitro** (`server/api/**/*.{get,post,put,delete}.ts`, built into Nuxt 4 — no separate Express process anymore), **MongoDB Atlas** via **Mongoose 8**, **Firebase** auth (client SDK + `firebase-admin`), **ESV Bible API** for scripture cached via Nitro's `defineCachedFunction`.
+- Backend: **Nitro** (`server/api/**/*.{get,post,put,delete}.ts`, built into Nuxt 4 — no separate Express process anymore), **MongoDB Atlas** via **Mongoose 8**, **Firebase** auth (client SDK + `firebase-admin`), **ESV Bible API** for scripture, kept for up to a day in a small MongoDB store (see "ESV passage store").
 - Vue 3 **Composition API** (`<script setup lang="ts">`) throughout. **TypeScript** is used for all server code and stores; components mix TS and plain JS depending on complexity. No class components, no Options API.
 
 ## Commands
@@ -48,8 +48,8 @@ There are **no tests, no test framework, no linter/prettier config, and no CI te
 - `server/` — Nitro backend:
   - `api/` — one file per REST endpoint (`plans/index.get.ts`, `qtJournalEntries/index.post.ts`, etc.), replacing the old single `router.js`.
   - `plugins/` — `mongo.ts`, `firebase-admin.ts` (boot-time initialization, Nitro's plugin convention).
-  - `models/` — Mongoose models (`Plan.ts`, `QTEntry.ts`, `User.ts`).
-  - `utils/` — `auth.ts` (`checkUser`/`requireOwner` — token verification + ownership checks), `bible-retrieval.ts` (ESV API + Nitro cache).
+  - `models/` — Mongoose models (`Plan.ts`, `QTEntry.ts`, `User.ts`, `PassageCache.ts`).
+  - `utils/` — `auth.ts` (`checkUser`/`requireOwner` — token verification + ownership checks), `bible-retrieval.ts` (`getPassage`: store, then ESV API), `passageStore.ts` + `passageBudget.ts` (the store and its limits).
   - `middleware/` — runs on every request: `security-headers.ts` (content policy is report-only, violations logged as `CSP:`), `database.ts` (503 while MongoDB is down), `rate-limit.ts` (today's passage).
   - Validate ids and references from clients with `utils/validate.ts` (`requireId`, `requirePassageReference`); pages turn failed loads into error pages with `pageLoadError` (`composables/useAuthFetch.ts`).
 - `nuxt.config.ts` — central config: `runtimeConfig` (server secrets, **must** be supplied via `NUXT_`-prefixed env vars — see below), Vuetify theme (dark-mode-only), modules list.
@@ -61,6 +61,14 @@ There are **no tests, no test framework, no linter/prettier config, and no CI te
 - **Plan** — a reading plan mapping dates → passages; `Plan.passages` is a nested Mongoose `Map` of `Map` (month → day → reference). New users get `"--- Default Nav Plan ---"`.
 - **QTEntry** (journal entry) — title, thoughts, applicationImplication, date, day, passageReference. `day` (YYYY-MM-DD) is the writer's own calendar day; entries from before Dec 2026 have none, so always read it through `entryDay()` (`stores/journal.ts`). `thoughts` and `applicationImplication` are **encrypted at rest** via `mongoose-field-encryption` (`server/models/QTEntry.ts`).
 - **User** — email + `planChosen` (currently selected plan id).
+
+## ESV passage store
+
+ESV's terms allow storing at most 500 verses, or half of any one book, whichever is less. We stay far below on purpose: **at most 150 verses in total and a third of any book, for at most 24 hours** (`server/utils/passageBudget.ts`; don't raise these without re-reading the terms on api.esv.org). It lives in the MongoDB collection `passagecache` because Cloud Run stops idle instances, which emptied the old in-memory cache.
+
+- Today's passage may push out older ones; a passage looked up for an old journal entry is only stored if there's room. A passage that's too big (e.g. Psalm 119) is fetched each time.
+- Don't add a second copy anywhere (in-memory cache, another collection, files). **The nightly backup must keep skipping `passagecache`** (`--excludeCollection` in `deploy/backup-job.yaml`): 30 days of copies would break the terms.
+- The store never blocks or fails a page: 1s limit, problems are logged as `BRService : … the passage store failed`.
 
 ## API endpoints (`server/api/`)
 

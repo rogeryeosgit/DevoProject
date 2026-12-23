@@ -1,4 +1,5 @@
 import { logger, logStats, nextEsvAccessCount, recordTiming } from './logger'
+import { readStoredPassage, storePassage } from './passageStore'
 
 const ESV_URL = 'https://api.esv.org/v3/passage/text/'
 
@@ -15,11 +16,42 @@ type EsvPassageResponse = Record<string, unknown> & { passages?: string[] }
 
 const runtimeConfig = useRuntimeConfig()
 
-// Replaces node-cache with Nitro's built-in cached-function helper (backed by
-// unstorage) - same TTL-based caching, no extra dependency.
-export const getPassage = defineCachedFunction(async (passage: string) => {
-  // Only runs on a cache miss - each run is a real ESV API call (the API is
-  // rate-limited, hence the lifetime counter the old BRService logged).
+// Fetches under way, so people asking for the same passage at the same moment
+// share one ESV call.
+const inFlight = new Map<string, Promise<EsvPassageResponse>>()
+
+/**
+ * A passage's text: from the store in MongoDB if it's there, otherwise from
+ * the ESV API. The store survives Cloud Run stopping idle instances, which an
+ * in-memory cache didn't (88% of ESV calls were repeats, Dec 2026). There is
+ * deliberately no in-memory copy as well: ESV limits how much may be kept, and
+ * one store is one place to enforce it (server/utils/passageBudget.ts).
+ *
+ * makeRoom: see storePassage.
+ */
+export async function getPassage(passage: string, { makeRoom = false } = {}): Promise<EsvPassageResponse> {
+  const stored = await readStoredPassage(passage)
+  if (stored) {
+    logStats.esvCacheHits++
+    logger.debug(`BRService : ${passage} found in the passage store`)
+    return stored
+  }
+  let fetching = inFlight.get(passage)
+  if (!fetching) {
+    fetching = fetchPassage(passage)
+      .then(async (result) => {
+        await storePassage(passage, result, { makeRoom, ttlSeconds: Number(runtimeConfig.cacheTtl) || 3600 })
+        return result
+      })
+      .finally(() => inFlight.delete(passage))
+    inFlight.set(passage, fetching)
+  }
+  return fetching
+}
+
+// Each run is a real ESV API call (the API is rate-limited, hence the lifetime
+// counter the old BRService logged).
+async function fetchPassage(passage: string): Promise<EsvPassageResponse> {
   logStats.esvCalls++
   logger.info(`BRService : ESVAPI Access Count : ${nextEsvAccessCount()} (${passage})`)
   const started = Date.now()
@@ -49,17 +81,4 @@ export const getPassage = defineCachedFunction(async (passage: string) => {
   } finally {
     recordTiming(`ESV API (${passage})`, timingStart)
   }
-}, {
-  maxAge: Number(runtimeConfig.cacheTtl) || 3600,
-  name: 'bible-passage',
-  getKey: (passage: string) => passage,
-  // Runs on every call, hit or miss. A fresh fetch has just stamped mtime; an
-  // older one means the cached copy served this call.
-  transform: (entry, passage: string) => {
-    if (Date.now() - (entry.mtime ?? 0) > 1000) {
-      logStats.esvCacheHits++
-      logger.debug(`BRService : ${passage} found in cache`)
-    }
-    return entry.value
-  }
-})
+}
