@@ -1,10 +1,12 @@
 # QT App (DevoProject): plan for the next stage
 
-## ▶ Pick up here (last updated 3 Dec 2026)
+## ▶ Pick up here (last updated 23 Dec 2026)
 - **Done (28 Nov – 3 Dec 2026): production moved to Google Cloud Run** with staging in the dev project, approvals,
   the free Atlas cluster and nightly backups (`docs/cloud-run-migration-plan.md`, `docs/backups.md`,
   `docs/database-cost-options.md`). The old server and the Flex cluster are deleted.
 - Deployed 23 Oct 2026: Rounds A and B, the journal-entry page fix (`fe52fe1`) and the 5s database timeout.
+- **Done 23 Dec 2026, committed locally, not pushed or deployed yet: Round R** (security updates and small bugs
+  found in the production logs), see the table below.
 - **Next: Phase 1, Round C** (plan editor fixes: C2 and C3; C1 dropped), see "Phase 1 rounds" below.
 - **Phase 0:** done, except item 1 (struck out by Roger).
 
@@ -37,7 +39,12 @@
 | | extra | Journal entry pages failed when opened directly (live bug since 21 Oct) | ✅ `fe52fe1` |
 | | extra | Dev server reloaded error pages forever (`ignore: ['logs/**']`) | ✅ `cb029d7` |
 | | extra | Database calls fail after 5s (was 30s); first connection retried | ✅ `7d30d7a` |
-| **C: plan editor (NEXT, after the Cloud Run move)** | C1 | Month labels depending on the viewer's timezone | ✅ dropped (Roger, 22 Nov): fine as is, people pick the plan's date as their own current date |
+| **R: updates and log finds (23 Dec)** | R1 | Security updates by hand (Dependabot #69-#75, PRs closed). One critical `mongodb` alert stays open until Mongoose 9 or a `mongodb://` connection string: see `docs/dependency-upgrade-plan.md`, "Update 2026-12-23" | ✅ `0984bc7` |
+| | R2 | Logged-out visitors go to the login page and then on to the page they wanted (was a 404); people still signed in are sent straight back | ✅ `950d822` |
+| | R3 | A double tap on Save stored a journal entry (or new plan) twice. **Existing duplicates in production are not cleaned up** | ✅ `78d5bca` |
+| | R4 | `/api/health` waits up to 2s for the first connection on a cold start (was a false 503) | ✅ `6ed96dc` |
+| | R5 | "Reload the app after a deploy replaced its code files" | ✅ dropped: Nuxt already does it (tested 23 Dec: a missing file reloads the page once and it recovers; the error is only logged first) |
+| **C: plan editor (NEXT)** | C1 | Month labels depending on the viewer's timezone | ✅ dropped (Roger, 22 Nov): fine as is, people pick the plan's date as their own current date |
 | | C2 | Cancel in the passage picker really undoes the change, and a day's passage can be cleared (`PlanEditor.vue`, `PassagePicker.vue`) | ⬜ |
 | | C3 | The second verse can't come before the first (`PassagePicker.vue`) | ⬜ |
 | **D: security & API safety** | D1 | Malformed IDs return 404, not 500; pages show "not found" instead of the generic error (e.g. a missing journal entry) | ⬜ |
@@ -230,12 +237,6 @@ approve before building. New UI code should report failures with `reportClientEr
 | **Small wins** | "sharing…" (Done, but clipboard only) | After login, **go straight to writing** (Notion). Upgrade Share to `navigator.share()` (opens the WhatsApp/Telegram share sheet) with a clipboard fallback. Double-tap to collapse the passage card (board). |
 
 ## Phase 3: Backlog (board "To do", larger or exploratory; pick case by case)
-- **Health check on a cold start** (noted 3 Dec 2026): the first `/api/health` after Cloud Run wakes an instance can
-  answer 503 while MongoDB is still connecting (about 0.5–2s). Make it wait up to ~2s for the first connection
-  before reporting the database down (`server/api/health.get.ts`).
-- **Reload after a deploy replaced the code files** (seen 28 Nov and 2 Dec 2026): a page left open across a deploy
-  fails with "Importing a module script failed" when it loads its next code file. Have the app reload itself
-  quietly when that happens (Nuxt's chunk-error handling / `vite:preloadError`).
 - **Journal entries without a passage** (ETWG, prayer list): make `passageReference` optional, plus an entry `type`
   on the QTEntry model.
 - **Other Bible versions** (board and Notion): licensing first (api.bible etc.), then a `version` preference on User.
