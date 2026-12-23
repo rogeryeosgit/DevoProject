@@ -80,10 +80,11 @@ const { data: passageData, error: fetchError } = await useAsyncData(`journal-ent
   const entry = await authFetch(`/api/qtJournalEntries/${id}`)
   journalStore.upsertEntry(entry)
 
+  // The entry is what they came for: show it even if its Bible text won't load.
   const data: any = await authFetch('/api/passages', {
     params: { passageReference: entry.passageReference }
-  })
-  return data.passages[0]
+  }).catch(() => null)
+  return data?.passages?.[0] ?? null
 })
 
 if (isEmailNotVerifiedError(fetchError.value)) {

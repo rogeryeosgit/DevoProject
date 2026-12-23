@@ -101,7 +101,7 @@ export function pageLoadError(err: any, message: string) {
   const status = err?.statusCode ?? err?.response?.status
   const notFound = status === 404 || status === 403
   return createError({
-    statusCode: notFound ? 404 : 500,
+    statusCode: notFound ? 404 : status === 503 ? 503 : 500,
     statusMessage: message,
     fatal: true,
     data: { ref: latestErrorRef(err) } // the failed API call's reference code

@@ -27,6 +27,20 @@ function getBearerToken(event: H3Event): string {
 // legitimate retry right after a refresh is never masked).
 const TOKEN_CACHE_TTL_MS = 60_000
 const tokenCache = new Map<string, { decoded: DecodedIdToken; expiresAt: number }>()
+// Entries are only read back within their minute, so without this every token
+// ever seen stayed in memory until the instance stopped.
+const MAX_CACHED_TOKENS = 1000
+
+function cacheToken(token: string, decoded: DecodedIdToken) {
+  const now = Date.now()
+  // Oldest first (a Map keeps insertion order, and all entries live equally
+  // long), so stop at the first one that's still valid while there's room.
+  for (const [key, entry] of tokenCache) {
+    if (entry.expiresAt > now && tokenCache.size < MAX_CACHED_TOKENS) break
+    tokenCache.delete(key)
+  }
+  tokenCache.set(token, { decoded, expiresAt: now + TOKEN_CACHE_TTL_MS })
+}
 
 async function verifyRequest(event: H3Event) {
   const token = getBearerToken(event)
@@ -39,7 +53,7 @@ async function verifyRequest(event: H3Event) {
 
   try {
     const decoded = await timed('Firebase token check', () => getAuth().verifyIdToken(token))
-    tokenCache.set(token, { decoded, expiresAt: Date.now() + TOKEN_CACHE_TTL_MS })
+    cacheToken(token, decoded)
     // Only on a real verification (cache miss), not every call within the TTL.
     logger.info(`AUTH: User token verified for ${decoded.email ?? decoded.uid}`)
     return decoded
@@ -111,7 +125,7 @@ export async function tryGetEmail(event: H3Event): Promise<string | undefined> {
   if (cached && cached.expiresAt > Date.now()) return cached.decoded.email?.toLowerCase()
   try {
     const decoded = await timed('Firebase token check', () => getAuth().verifyIdToken(token))
-    tokenCache.set(token, { decoded, expiresAt: Date.now() + TOKEN_CACHE_TTL_MS })
+    cacheToken(token, decoded)
     return decoded.email?.toLowerCase()
   } catch {
     return undefined

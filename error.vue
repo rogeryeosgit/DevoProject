@@ -13,6 +13,13 @@
                   We couldn't find that
                   <br />It may have been deleted, or the link may be wrong.
                 </v-list-item-subtitle>
+                <v-list-item-subtitle v-else-if="error?.statusCode === 503" class="text-high-emphasis text-wrap" style="opacity: 1">
+                  We can't reach your journal and plans right now
+                  <br />Nothing is lost. This usually passes in a few minutes, so please try again shortly.
+                  <template v-if="errorReference">
+                    <br />Error ref: <strong>{{ errorReference }}</strong>
+                  </template>
+                </v-list-item-subtitle>
                 <v-list-item-subtitle v-else class="text-high-emphasis text-wrap" style="opacity: 1">
                   {{ otherError }}
                   <br />Please try again in a moment.
@@ -27,7 +34,8 @@
                  stack full-width below 600px since `.v-btn` can neither shrink nor
                  wrap its label (Vuetify VBtn.css: flex-shrink:0, white-space:nowrap). -->
             <div class="d-flex flex-column flex-sm-row justify-center ga-2 mt-4">
-              <v-btn v-if="!userStore.isAuthenticated" color="primary" variant="elevated" @click="proceedToLogin">Proceed to log in</v-btn>
+              <v-btn v-if="error?.statusCode === 503" color="primary" variant="elevated" @click="tryAgain">Try again</v-btn>
+              <v-btn v-else-if="!userStore.isAuthenticated" color="primary" variant="elevated" @click="proceedToLogin">Proceed to log in</v-btn>
               <v-btn color="primary" variant="outlined" @click="goHome">Go to homepage</v-btn>
             </div>
           </v-col>
@@ -63,13 +71,18 @@ const errorReference = computed(() => {
 
 const pageNotFound = '404 Not Found'
 const otherError = 'An error occurred'
+const unavailable = 'Temporarily unavailable'
 
 useHead(() => ({
-  title: props.error?.statusCode === 404 ? pageNotFound : otherError
+  title: props.error?.statusCode === 404 ? pageNotFound : props.error?.statusCode === 503 ? unavailable : otherError
 }))
 
 function proceedToLogin() {
   clearError({ redirect: '/auth' })
+}
+
+function tryAgain() {
+  window.location.reload()
 }
 
 function goHome() {

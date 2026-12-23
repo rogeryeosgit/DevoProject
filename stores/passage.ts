@@ -42,7 +42,7 @@ export const usePassageStore = defineStore('passage', {
             ...(import.meta.client ? { day: toDayIndex(new Date()) } : {})
           }
         })
-        this.todaysPassage = data.passages[0]
+        this.todaysPassage = data.passages[0] ?? null
         this.todaysReference = data.canonical
         this.passageDay = data.day ?? null
         return true

@@ -1,7 +1,10 @@
 import { PlanModel, DEFAULT_PLAN_NAME } from '../../models/Plan'
 import { getPassage } from '../../utils/bible-retrieval'
+import { databaseReady } from '../../utils/database'
 import { isObjectId } from '../../utils/validate'
 import { logger, warnOncePerDay } from '../../utils/logger'
+
+const COLD_START_WAIT_MS = 5000
 
 const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -53,8 +56,14 @@ function getDefaultPassage(dayIndex: number): string {
 // stores/passage.ts / pages/index.vue's mount reconcile. Spread, not mutate:
 // getPassage's return value is a shared object cached across requests.
 async function respondWith(reference: string, dayIndex: number) {
-  const passage = await getPassage(reference) as Record<string, unknown>
-  return { ...passage, day: dayIndex }
+  try {
+    const passage = await getPassage(reference) as Record<string, unknown>
+    return { ...passage, day: dayIndex }
+  } catch {
+    // The ESV API is down (logged in bible-retrieval.ts). The reference alone
+    // is still worth having: people can open their own Bible and journal.
+    return { canonical: reference, passages: [], day: dayIndex }
+  }
 }
 
 // Public: the landing page shows today's passage to logged-out visitors, and it's
@@ -65,6 +74,7 @@ export default defineEventHandler(async (event) => {
   const dayIndex = resolveDayIndex(query.day)
 
   try {
+    if (!(await databaseReady(COLD_START_WAIT_MS))) throw new Error('database unreachable')
     const plan = planID
       ? isObjectId(planID) ? await PlanModel.findOne({ _id: planID }) : null
       : await PlanModel.findOne({ planName: DEFAULT_PLAN_NAME })

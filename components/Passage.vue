@@ -2,7 +2,11 @@
   <v-card class="mx-auto w-100">
     <v-card-title>{{ reference }}</v-card-title>
     <v-card-subtitle>{{ dateFormatter(passageDate) }}</v-card-subtitle>
+    <v-card-text v-if="!passageContents && reference" class="text-high-emphasis">
+      The Bible text can't be loaded right now. You can read {{ reference }} in your own Bible, and still write your thoughts here.
+    </v-card-text>
     <v-card-text
+      v-else
       id="verse-number-sup"
       class="text-high-emphasis"
       v-html="passage"

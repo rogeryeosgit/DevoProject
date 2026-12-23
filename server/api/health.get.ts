@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { databaseReady } from '../utils/database'
 import { logger } from '../utils/logger'
 
 const PING_TIMEOUT_MS = 3000
@@ -14,14 +15,9 @@ const CONNECT_WAIT_MS = 2000
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'cache-control', 'no-store')
   try {
-    if (mongoose.connection.readyState === mongoose.ConnectionStates.connecting) {
-      await Promise.race([
-        mongoose.connection.asPromise(),
-        new Promise((resolve) => setTimeout(resolve, CONNECT_WAIT_MS))
-      ])
-    }
+    const ready = await databaseReady(CONNECT_WAIT_MS)
     const db = mongoose.connection.db
-    if (mongoose.connection.readyState !== 1 || !db) {
+    if (!ready || !db) {
       throw new Error(`not connected (mongoose state ${mongoose.connection.readyState})`)
     }
     await Promise.race([

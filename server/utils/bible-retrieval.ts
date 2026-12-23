@@ -7,6 +7,9 @@ const ESV_URL = 'https://api.esv.org/v3/passage/text/'
 // because inferring it makes Nitro's typed $fetch compare the URL against
 // every internal API route, which overflows tsc (TS2321) since Nuxt 4.6.
 const SLOW_ESV_MS = 2000
+// Per attempt; $fetch retries once. It has no limit of its own, so an ESV API
+// that stopped answering used to hang the page with it.
+const ESV_TIMEOUT_MS = 4000
 
 type EsvPassageResponse = Record<string, unknown> & { passages?: string[] }
 
@@ -23,6 +26,7 @@ export const getPassage = defineCachedFunction(async (passage: string) => {
   const timingStart = performance.now()
   try {
     const result = await $fetch<EsvPassageResponse>(ESV_URL, {
+      timeout: ESV_TIMEOUT_MS,
       headers: { Authorization: `Token ${runtimeConfig.esvApiKey}` },
       params: {
         q: passage,

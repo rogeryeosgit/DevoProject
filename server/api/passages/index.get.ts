@@ -8,5 +8,9 @@ import { requirePassageReference } from '../../utils/validate'
 export default defineEventHandler(async (event) => {
   await checkUser(event)
   const query = getQuery(event)
-  return await getPassage(requirePassageReference(query.passageReference))
+  const reference = requirePassageReference(query.passageReference)
+  return await getPassage(reference).catch(() => {
+    // Already logged where it failed (bible-retrieval.ts).
+    throw createError({ statusCode: 503, statusMessage: 'Bible text temporarily unavailable' })
+  })
 })
