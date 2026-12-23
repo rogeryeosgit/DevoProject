@@ -9,7 +9,7 @@
   found in the production logs), see the table below.
 - **Done 23 Dec 2026, deployed to production (`8d263a0`): C2 and the journal Cancel confirmation.**
 - **Done 23 Dec 2026, deployed to production (`121e248`): C3 and C4.** Round C is complete.
-- **Done 23 Dec 2026, committed locally, not pushed or deployed yet: Round D, D1-D6.** D7 waits for a decision.
+- **Done 23 Dec 2026, pushed to rogeryeosgit, not deployed yet: Round D, D1-D6.** D7 closed without changes.
 - **Next: Phase 1, Round E** (safety net), see "Phase 1 rounds" below.
 - **Phase 0:** done, except item 1 (struck out by Roger).
 
@@ -58,7 +58,7 @@
 | | D4 | Security headers (`server/middleware/security-headers.ts`). The full content policy is **report-only**: read the `CSP:` log lines for a week or two after deploying, then enforce it | ✅ `ef6f3ac` |
 | | D5 | Database down: 503 at once and a "try again" page. ESV down: reference shown, journaling still works. Token cache bounded | ✅ `94e8298`, `ec2a871` |
 | | D6 | Today's passage limited to 300 requests/minute per visitor, in the app (`server/middleware/rate-limit.ts`) | ✅ `bc6deed` |
-| | D7 | Firebase API key and authorised domains: **needs Roger's decision**, see "D7 findings" below | ⬜ |
+| | D7 | Firebase API key and authorised domains: nothing to change for now (Roger, 23 Dec), see "D7 findings" below | ✅ closed |
 | **E: safety net (NEXT)** | E1 | CI on every push to `master`: build, typecheck, audit (`.github/workflows/ci.yml`) | ⬜ |
 | | E2 | `typeCheck` on in `nuxt.config.ts`; type the store state | ⬜ |
 | | E3 | Refresh outdated docs: README setup; Node version and endpoint list in `CLAUDE.md` | ⬜ |
@@ -75,6 +75,8 @@
   key (Identity Toolkit and Secure Token only; `https://qt.navigators.tech/*` and
   `https://qtapp-3b06e.firebaseapp.com/*`), as the dev project's "SSO Browser Key" does. (b) is safe on its own, but
   only helps once the shared key is restricted too.
+- **Decision (Roger, 23 Dec): leave it as is.** For later: TMS runs on `tms.navigators.tech`, Study Materials on
+  `study.navigators.tech`.
 - Low urgency: a Firebase web key is public by design and only identifies the project. It doesn't grant data access.
 
 The detailed Phase 1 notes further down give the background for these steps.
