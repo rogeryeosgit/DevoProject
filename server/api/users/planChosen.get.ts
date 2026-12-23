@@ -7,10 +7,9 @@ import { warnOncePerDay } from '../../utils/logger'
 // anyone who knew/guessed an email could read another user's chosen plan.
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
-  const userID = query.userID as string
-  await checkUser(event, userID)
+  const email = await checkUser(event, query.userID)
 
-  const user = await UserModel.findOne({ email: userID })
+  const user = await UserModel.findOne({ email })
   if (!user) {
     throw createError({ statusCode: 404, statusMessage: 'User not found' })
   }

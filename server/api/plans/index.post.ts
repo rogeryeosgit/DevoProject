@@ -4,7 +4,7 @@ import { logger } from '../../utils/logger'
 
 export default defineEventHandler(async (event) => {
   const email = await checkUser(event)
-  const body = await readBody(event)
+  const body = (await readBody(event)) ?? {}
 
   const plan = await PlanModel.create({
     creatorEmail: email,

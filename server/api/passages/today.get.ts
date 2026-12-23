@@ -1,5 +1,6 @@
 import { PlanModel, DEFAULT_PLAN_NAME } from '../../models/Plan'
 import { getPassage } from '../../utils/bible-retrieval'
+import { isObjectId } from '../../utils/validate'
 import { logger, warnOncePerDay } from '../../utils/logger'
 
 const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -65,14 +66,14 @@ export default defineEventHandler(async (event) => {
 
   try {
     const plan = planID
-      ? await PlanModel.findOne({ _id: planID })
+      ? isObjectId(planID) ? await PlanModel.findOne({ _id: planID }) : null
       : await PlanModel.findOne({ planName: DEFAULT_PLAN_NAME })
 
     // Both fallbacks below used to be silent - a plan that has run out of
     // passages showed "Proverbs <day>" to everyone with no trace anywhere.
     if (!plan) {
-      const which = planID ? `plan ${planID}` : `default plan "${DEFAULT_PLAN_NAME}"`
-      warnOncePerDay(`plan-missing:${planID ?? 'default'}`, `PASSAGE: ${which} not found, showing ${getDefaultPassage(dayIndex)} instead`)
+      const which = planID ? `plan ${isObjectId(planID) ? planID : '(malformed id)'}` : `default plan "${DEFAULT_PLAN_NAME}"`
+      warnOncePerDay(`plan-missing:${which}`, `PASSAGE: ${which} not found, showing ${getDefaultPassage(dayIndex)} instead`)
       return await respondWith(getDefaultPassage(dayIndex), dayIndex)
     }
 

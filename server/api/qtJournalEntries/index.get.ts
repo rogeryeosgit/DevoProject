@@ -1,12 +1,14 @@
 import { QTEntryModel } from '../../models/QTEntry'
 import { checkUser } from '../../utils/auth'
+import { clampInt } from '../../utils/validate'
 
 const DEFAULT_LIMIT = 20
+const MAX_LIMIT = 100
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
-  const creatorEmail = query.creatorEmail as string
-  await checkUser(event, creatorEmail)
+  // Always the verified token's email; the query's only has to agree with it.
+  const creatorEmail = await checkUser(event, query.creatorEmail)
 
   // Dates-only mode backs the streak card: no decryption (date isn't an
   // encrypted field) and a tiny payload, independent of the list's pagination
@@ -15,8 +17,8 @@ export default defineEventHandler(async (event) => {
     return await QTEntryModel.find({ creatorEmail }).select('date -_id').lean()
   }
 
-  const limit = Number(query.limit) || DEFAULT_LIMIT
-  const skip = Number(query.skip) || 0
+  const limit = clampInt(query.limit, DEFAULT_LIMIT, 1, MAX_LIMIT)
+  const skip = clampInt(query.skip, 0, 0, Number.MAX_SAFE_INTEGER)
 
   // Exclude applicationImplication (list view only ever showed a thoughts
   // preview) and fetch one extra doc to detect hasMore without a separate

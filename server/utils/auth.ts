@@ -65,7 +65,10 @@ async function verifyRequest(event: H3Event) {
  * rather than "does a User doc exist yet" - the latter can't tell those two
  * populations apart.
  */
-export async function checkUser(event: H3Event, userEmailID?: string): Promise<string> {
+export async function checkUser(event: H3Event, userEmailID?: unknown): Promise<string> {
+  if (userEmailID != null && typeof userEmailID !== 'string') {
+    throw createError({ statusCode: 400, statusMessage: 'Invalid user' })
+  }
   const decoded = await verifyRequest(event)
   const rawEmail = decoded.email
   if (!rawEmail) {

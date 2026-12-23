@@ -70,7 +70,8 @@ function checkSelected(id: string) {
   return planStore.chosenPlan === id
 }
 
-function changeSelected(id: string) {
-  planStore.setChosenPlan(id)
+async function changeSelected(id: string) {
+  const ok = await planStore.setChosenPlan(id)
+  if (!ok) showSnack(withErrorRef("Couldn't switch to that plan - please try again."), 'error')
 }
 </script>

@@ -48,7 +48,8 @@ export const usePlanStore = defineStore('plan', {
       }
     },
 
-    async setChosenPlan(planID: string) {
+    async setChosenPlan(planID: string): Promise<boolean> {
+      const previous = this.chosenPlan
       this.chosenPlan = planID
       const userStore = useUserStore()
       try {
@@ -58,8 +59,11 @@ export const usePlanStore = defineStore('plan', {
         })
         const passageStore = usePassageStore()
         await passageStore.refreshPassage()
+        return true
       } catch (e) {
+        this.chosenPlan = previous
         reportClientError('plan: choosing a plan failed', e)
+        return false
       }
     },
 
