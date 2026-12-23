@@ -87,8 +87,7 @@ const { data: passageData, error: fetchError } = await useAsyncData(`journal-ent
 if (isEmailNotVerifiedError(fetchError.value)) {
   await navigateTo('/auth/verify-email')
 } else if (fetchError.value) {
-  // data.ref: the failed API call's reference code, shown on error.vue.
-  throw createError({ statusCode: 500, statusMessage: 'Failed to load journal entry', data: { ref: latestErrorRef(fetchError.value) } })
+  throw pageLoadError(fetchError.value, 'Failed to load journal entry')
 }
 
 const passageContents = computed(() => passageData.value)

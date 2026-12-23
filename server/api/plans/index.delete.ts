@@ -1,12 +1,13 @@
 import { PlanModel, DEFAULT_PLAN_NAME } from '../../models/Plan'
 import { UserModel } from '../../models/User'
 import { checkUser, requireOwner } from '../../utils/auth'
+import { requireId } from '../../utils/validate'
 import { logger } from '../../utils/logger'
 
 export default defineEventHandler(async (event) => {
   await checkUser(event)
   const query = getQuery(event)
-  const planID = query.planID as string
+  const planID = requireId(query.planID, 'Plan')
 
   const plan = await PlanModel.findOne({ _id: planID })
   if (!plan) {

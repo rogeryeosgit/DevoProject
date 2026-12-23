@@ -10,12 +10,12 @@
                   Your Personal QT and Journaling App
                 </v-list-item-title>
                 <v-list-item-subtitle v-if="error?.statusCode === 404" class="text-high-emphasis text-wrap" style="opacity: 1">
-                  {{ pageNotFound }}
-                  <br />You will have to log in to view this page
+                  We couldn't find that
+                  <br />It may have been deleted, or the link may be wrong.
                 </v-list-item-subtitle>
                 <v-list-item-subtitle v-else class="text-high-emphasis text-wrap" style="opacity: 1">
                   {{ otherError }}
-                  <br />You will have to log in to view this page
+                  <br />Please try again in a moment.
                   <template v-if="errorReference">
                     <br />Error ref: <strong>{{ errorReference }}</strong> (please quote this if you report the problem)
                   </template>
@@ -27,7 +27,7 @@
                  stack full-width below 600px since `.v-btn` can neither shrink nor
                  wrap its label (Vuetify VBtn.css: flex-shrink:0, white-space:nowrap). -->
             <div class="d-flex flex-column flex-sm-row justify-center ga-2 mt-4">
-              <v-btn color="primary" variant="elevated" @click="proceedToLogin">Proceed to log in</v-btn>
+              <v-btn v-if="!userStore.isAuthenticated" color="primary" variant="elevated" @click="proceedToLogin">Proceed to log in</v-btn>
               <v-btn color="primary" variant="outlined" @click="goHome">Go to homepage</v-btn>
             </div>
           </v-col>
@@ -39,6 +39,8 @@
 
 <script setup lang="ts">
 import type { NuxtError } from '#app'
+
+const userStore = useUserStore()
 
 const props = defineProps<{
   error: NuxtError

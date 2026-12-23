@@ -92,6 +92,22 @@ export function latestErrorRef(err?: any): string | undefined {
   return errorRef(err) ?? useLastErrorRef()?.value ?? undefined
 }
 
+/**
+ * The error a page throws when loading its data failed. Something that doesn't
+ * exist, or belongs to someone else, is "not found" to this visitor; the rest
+ * is a failure. error.vue words each one differently.
+ */
+export function pageLoadError(err: any, message: string) {
+  const status = err?.statusCode ?? err?.response?.status
+  const notFound = status === 404 || status === 403
+  return createError({
+    statusCode: notFound ? 404 : 500,
+    statusMessage: message,
+    fatal: true,
+    data: { ref: latestErrorRef(err) } // the failed API call's reference code
+  })
+}
+
 /** Appends the latest API failure's reference code to a user-facing error message. */
 export function withErrorRef(text: string): string {
   const ref = useLastErrorRef()?.value

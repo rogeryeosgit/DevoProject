@@ -1,5 +1,6 @@
 import { QTEntryModel } from '../../models/QTEntry'
 import { checkUser, requireOwner } from '../../utils/auth'
+import { requireId } from '../../utils/validate'
 import { logger } from '../../utils/logger'
 
 export default defineEventHandler(async (event) => {
@@ -7,7 +8,7 @@ export default defineEventHandler(async (event) => {
   // entry - any authenticated user could delete any entry by guessing its _id.
   await checkUser(event)
   const query = getQuery(event)
-  const journalID = query.journalID as string
+  const journalID = requireId(query.journalID, 'Entry')
 
   const entry = await QTEntryModel.findOne({ _id: journalID })
   if (!entry) {

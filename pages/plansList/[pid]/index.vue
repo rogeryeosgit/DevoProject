@@ -59,8 +59,7 @@ const { data: retrievedPlan, error: fetchError } = await useAsyncData(`plan-edit
 if (isEmailNotVerifiedError(fetchError.value)) {
   await navigateTo('/auth/verify-email')
 } else if (fetchError.value) {
-  // data.ref: the failed API call's reference code, shown on error.vue.
-  throw createError({ statusCode: 500, statusMessage: 'Failed to load plan', data: { ref: latestErrorRef(fetchError.value) } })
+  throw pageLoadError(fetchError.value, 'Failed to load plan')
 }
 
 async function updatePlan() {
