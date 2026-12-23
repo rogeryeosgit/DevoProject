@@ -223,6 +223,7 @@ onBeforeUnmount(() => {
 defineExpose({
   getEntry,
   hasUnsavedChanges,
+  flushDraft,
   checkValidation,
   clearDraft,
   discardDraft

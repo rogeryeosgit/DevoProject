@@ -22,6 +22,14 @@
       text="This entry hasn't been saved. If you discard it, what you've written will be lost."
       @discard="discardAndLeave"
     />
+    <DiscardDialog
+      v-model="leaveDialog"
+      title="Leave this page?"
+      keep-label="Keep writing"
+      leave-label="Leave"
+      text="This entry hasn't been saved. Your writing will be kept as a draft on this device until the end of today."
+      @discard="leavePage"
+    />
 
     <v-snackbar v-model="snack" :timeout="4000" :color="snackColor">
       {{ snackText }}
@@ -55,6 +63,12 @@ const showDiscardDraftButton = ref(false)
 // (the page is then on its way out).
 const saving = ref(false)
 const discardDialog = ref(false)
+// Leaving any other way than Cancel (the title, the menu, Back) keeps the
+// draft, so it asks a different question.
+const { discardDialog: leaveDialog, allowLeave, discardAndLeave: leavePage } = useUnsavedChangesGuard(
+  () => !!QTJournalEditorComponent.value?.hasUnsavedChanges(),
+  () => QTJournalEditorComponent.value?.flushDraft()
+)
 
 // require-verified (middleware) owns the security gate now - two page-level
 // approaches were tried here first (an onMounted probe, then a
@@ -134,6 +148,7 @@ async function submit() {
   })
 
   if (ok) {
+    allowLeave()
     QTJournalEditorComponent.value.clearDraft()
     router.push('/journalList')
   } else {
@@ -153,6 +168,7 @@ function cancel() {
 
 function discardAndLeave() {
   discardDialog.value = false
+  allowLeave()
   QTJournalEditorComponent.value.clearDraft()
   router.push('/journalList')
 }

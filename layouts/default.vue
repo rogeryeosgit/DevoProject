@@ -26,7 +26,9 @@
       </v-list>
     </v-navigation-drawer>
     <v-app-bar color="indigo">
-      <v-toolbar-title>{{ title }}</v-toolbar-title>
+      <v-toolbar-title>
+        <NuxtLink to="/" class="text-white text-decoration-none">{{ title }}</NuxtLink>
+      </v-toolbar-title>
       <v-spacer />
       <v-app-bar-nav-icon @click.stop="drawer = !drawer" />
     </v-app-bar>
