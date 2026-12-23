@@ -41,7 +41,7 @@ There are **no tests, no test framework, no linter/prettier config, and no CI te
 - `pages/` — routed views; each `.vue` is a route. Dynamic routes use bracket params: `journalList/[jid]/`, `plansList/[pid]/`.
 - `components/` — reusable Vue SFCs (`Passage.vue`, `JournalCard.vue`, `PlanCard.vue`, `PlanEditor.vue`, `PassagePicker.vue` (book/chapter/verse picker, backed by `data/bible-books.json`), `QTJournalEditor.vue`, `StreakCard.vue`).
 - `layouts/` — `default.vue` (app-bar + nav drawer). `error.vue` lives at the repo root (Nuxt 4 convention), not under `layouts/`.
-- `middleware/` — route guards: `check-auth.ts` (rehydrates token from cookie into the Pinia user store), `login-check.ts` (redirects unauthenticated users). Attached per-page via `definePageMeta({ middleware: [...] })`.
+- `middleware/` — route guards: `check-auth.ts` (rehydrates token from cookie into the Pinia user store), `login-check.ts` (sends logged-out visitors to `/auth?redirect=<page>`). Attached per-page via `definePageMeta({ middleware: [...] })`.
 - `stores/` — Pinia modules: `journal.ts`, `passage.ts`, `plan.ts`, `user.ts`. Access via `useJournalStore()` etc. (auto-imported composables), not `this.$store`.
 - `composables/` — `useAuthFetch.ts` (`$fetch` wrapper that attaches the current user's Bearer token, with a 401-retry-once-then-logout backstop).
 - `plugins/` — `firebase.client.ts` (initializes Firebase client SDK, syncs ID token refresh + a rolling 3-day idle-cap forced logout into cookies/Pinia — see its file comment for the exact mechanism).
@@ -50,6 +50,8 @@ There are **no tests, no test framework, no linter/prettier config, and no CI te
   - `plugins/` — `mongo.ts`, `firebase-admin.ts` (boot-time initialization, Nitro's plugin convention).
   - `models/` — Mongoose models (`Plan.ts`, `QTEntry.ts`, `User.ts`).
   - `utils/` — `auth.ts` (`checkUser`/`requireOwner` — token verification + ownership checks), `bible-retrieval.ts` (ESV API + Nitro cache).
+  - `middleware/` — runs on every request: `security-headers.ts` (content policy is report-only, violations logged as `CSP:`), `database.ts` (503 while MongoDB is down), `rate-limit.ts` (today's passage).
+  - Validate ids and references from clients with `utils/validate.ts` (`requireId`, `requirePassageReference`); pages turn failed loads into error pages with `pageLoadError` (`composables/useAuthFetch.ts`).
 - `nuxt.config.ts` — central config: `runtimeConfig` (server secrets, **must** be supplied via `NUXT_`-prefixed env vars — see below), Vuetify theme (dark-mode-only), modules list.
 - `docs/migration-plan.md` — the full Nuxt 2→4 migration history, decisions, and bugs found. `docs/dependency-upgrade-plan.md` — a separate, not-yet-started plan for bringing dependencies (and Node itself) up to current versions.
 
@@ -57,7 +59,7 @@ There are **no tests, no test framework, no linter/prettier config, and no CI te
 
 - **Passage** — a Bible passage fetched from the ESV API. Default fallback: "Proverbs [day-of-month]".
 - **Plan** — a reading plan mapping dates → passages; `Plan.passages` is a nested Mongoose `Map` of `Map` (month → day → reference). New users get `"--- Default Nav Plan ---"`.
-- **QTEntry** (journal entry) — title, thoughts, applicationImplication, date, passageReference. `thoughts` and `applicationImplication` are **encrypted at rest** via `mongoose-field-encryption` (`server/models/QTEntry.ts`).
+- **QTEntry** (journal entry) — title, thoughts, applicationImplication, date, day, passageReference. `day` (YYYY-MM-DD) is the writer's own calendar day; entries from before Dec 2026 have none, so always read it through `entryDay()` (`stores/journal.ts`). `thoughts` and `applicationImplication` are **encrypted at rest** via `mongoose-field-encryption` (`server/models/QTEntry.ts`).
 - **User** — email + `planChosen` (currently selected plan id).
 
 ## API endpoints (`server/api/`)

@@ -8,8 +8,9 @@
 - **Done 23 Dec 2026, deployed to production: Round R** (security updates and small bugs
   found in the production logs), see the table below.
 - **Done 23 Dec 2026, deployed to production (`8d263a0`): C2 and the journal Cancel confirmation.**
-- **Done 23 Dec 2026, committed locally, not pushed or deployed yet: C3 and C4.** Round C is complete.
-- **Next: Phase 1, Round D** (security and API safety), see "Phase 1 rounds" below.
+- **Done 23 Dec 2026, deployed to production (`121e248`): C3 and C4.** Round C is complete.
+- **Done 23 Dec 2026, committed locally, not pushed or deployed yet: Round D, D1-D6.** D7 waits for a decision.
+- **Next: Phase 1, Round E** (safety net), see "Phase 1 rounds" below.
 - **Phase 0:** done, except item 1 (struck out by Roger).
 
 ## How we work (agreed with Roger)
@@ -51,19 +52,30 @@
 | | extra | Cancel on a new or edited journal entry asks before discarding unsaved writing (Roger, 23 Dec) | ✅ `83b282c` |
 | | C3 | The second verse can't come before the first (`PassagePicker.vue`) | ✅ `9e5c1bc` |
 | | C4 | Leaving an edited journal entry or a plan page with unsaved changes asks first: Cancel, menu or Back (`useUnsavedChangesGuard`) | ✅ `90f694e` |
-| **D: security & API safety (NEXT)** | D1 | Malformed IDs return 404, not 500; pages show "not found" instead of the generic error (e.g. a missing journal entry) | ⬜ |
-| | D2 | Cap `limit`, validate `passageReference`, and check the chosen plan exists (3 handlers) | ⬜ |
-| | D3 | Server sets journal entry dates (entries after midnight land on the right day; streaks can't be faked) | ⬜ |
-| | D4 | Security headers (HSTS, anti-framing, …); CSP in report-only first; test on a production build | ⬜ |
-| | D5 | Robustness: bound the token cache; an ESV outage returns a friendly response. Pairs with the board card "friendly 'service temporarily unavailable' screen" (fail fast with a 503, plus a 503 message in `error.vue`) | ⬜ |
-| | D6 | Rate-limit the public passage endpoint (nginx: Roger; or in-app: Claude) | ⬜ |
-| | D7 | Restrict the Firebase API key to the domain, and trim authorised domains (consoles: Roger) | ⬜ |
-| **E: safety net** | E1 | CI on every push to `master`: build, typecheck, audit (`.github/workflows/ci.yml`) | ⬜ |
+| **D: security & API safety** | D1 | Malformed IDs return 404, not 500; pages show "not found" instead of the generic error (e.g. a missing journal entry) | ✅ `8124765` |
+| | D2 | Journal list capped at 100, passage references checked, a chosen plan must exist, lookups use the login token's email | ✅ `6a7f893` |
+| | D3 | Each entry stores its writer's own calendar day (`day`), worked out by the server (`server/utils/entryDay.ts`): the opening time counts only within 3 hours. Older entries have no `day` and are shown as before | ✅ `fc14ed2` |
+| | D4 | Security headers (`server/middleware/security-headers.ts`). The full content policy is **report-only**: read the `CSP:` log lines for a week or two after deploying, then enforce it | ✅ `ef6f3ac` |
+| | D5 | Database down: 503 at once and a "try again" page. ESV down: reference shown, journaling still works. Token cache bounded | ✅ `94e8298`, `ec2a871` |
+| | D6 | Today's passage limited to 300 requests/minute per visitor, in the app (`server/middleware/rate-limit.ts`) | ✅ `bc6deed` |
+| | D7 | Firebase API key and authorised domains: **needs Roger's decision**, see "D7 findings" below | ⬜ |
+| **E: safety net (NEXT)** | E1 | CI on every push to `master`: build, typecheck, audit (`.github/workflows/ci.yml`) | ⬜ |
 | | E2 | `typeCheck` on in `nuxt.config.ts`; type the store state | ⬜ |
 | | E3 | Refresh outdated docs: README setup; Node version and endpoint list in `CLAUDE.md` | ⬜ |
 | | E4 | Fix the `useLayout` and `optimizeDeps` build warnings; local MongoDB to version 8 | ⬜ |
 | | E5 | Android keyboard check of the journal text box on a real phone (Roger) | ⬜ |
 | | E6 | Logged-in flash for stale sessions (low priority) | ⬜ |
+
+### D7 findings (checked 23 Dec 2026, nothing changed)
+- **Authorised domains: nothing to trim.** Production allows only the two Firebase defaults, `qt.navigators.tech` and
+  `tms.navigators.tech` (TMS App); `localhost` isn't on it.
+- **API key: don't restrict it to QT's domain.** The one browser key in `qtapp-3b06e` is shared by three apps (Devo,
+  TMS, Study Materials), so that would break sign-in for the others. It has API restrictions but no website ones.
+- **Two ways forward:** (a) list every site that uses the key, then restrict it to all of them; or (b) give QT its own
+  key (Identity Toolkit and Secure Token only; `https://qt.navigators.tech/*` and
+  `https://qtapp-3b06e.firebaseapp.com/*`), as the dev project's "SSO Browser Key" does. (b) is safe on its own, but
+  only helps once the shared key is restricted too.
+- Low urgency: a Firebase web key is public by design and only identifies the project. It doesn't grant data access.
 
 The detailed Phase 1 notes further down give the background for these steps.
 
