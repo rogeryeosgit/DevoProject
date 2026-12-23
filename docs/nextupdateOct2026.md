@@ -5,9 +5,10 @@
   the free Atlas cluster and nightly backups (`docs/cloud-run-migration-plan.md`, `docs/backups.md`,
   `docs/database-cost-options.md`). The old server and the Flex cluster are deleted.
 - Deployed 23 Oct 2026: Rounds A and B, the journal-entry page fix (`fe52fe1`) and the 5s database timeout.
-- **Done 23 Dec 2026, committed locally, not pushed or deployed yet: Round R** (security updates and small bugs
+- **Done 23 Dec 2026, pushed to rogeryeosgit, not deployed yet: Round R** (security updates and small bugs
   found in the production logs), see the table below.
-- **Next: Phase 1, Round C** (plan editor fixes: C2 and C3; C1 dropped), see "Phase 1 rounds" below.
+- **Done 23 Dec 2026, committed locally only: C2 and the journal Cancel confirmation.**
+- **Next: Phase 1, C3** (the last step of Round C), see "Phase 1 rounds" below.
 - **Phase 0:** done, except item 1 (struck out by Roger).
 
 ## How we work (agreed with Roger)
@@ -45,7 +46,8 @@
 | | R4 | `/api/health` waits up to 2s for the first connection on a cold start (was a false 503) | ✅ `6ed96dc` |
 | | R5 | "Reload the app after a deploy replaced its code files" | ✅ dropped: Nuxt already does it (tested 23 Dec: a missing file reloads the page once and it recovers; the error is only logged first) |
 | **C: plan editor (NEXT)** | C1 | Month labels depending on the viewer's timezone | ✅ dropped (Roger, 22 Nov): fine as is, people pick the plan's date as their own current date |
-| | C2 | Cancel in the passage picker really undoes the change, and a day's passage can be cleared (`PlanEditor.vue`, `PassagePicker.vue`) | ⬜ |
+| | C2 | Cancel in the passage picker really undoes the change, and a day's passage can be cleared (`PlanEditor.vue`) | ✅ `d994480` |
+| | extra | Cancel on a new or edited journal entry asks before discarding unsaved writing (Roger, 23 Dec) | ✅ `83b282c` |
 | | C3 | The second verse can't come before the first (`PassagePicker.vue`) | ⬜ |
 | **D: security & API safety** | D1 | Malformed IDs return 404, not 500; pages show "not found" instead of the generic error (e.g. a missing journal entry) | ⬜ |
 | | D2 | Cap `limit`, validate `passageReference`, and check the chosen plan exists (3 handlers) | ⬜ |
