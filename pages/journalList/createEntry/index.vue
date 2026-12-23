@@ -10,9 +10,9 @@
       @draft-restored="onDraftRestored"
     />
     <div class="d-flex flex-column flex-sm-row ga-2 mt-4">
-      <v-btn color="warning" variant="elevated" @click="cancel">Cancel</v-btn>
+      <v-btn color="warning" variant="elevated" :disabled="saving" @click="cancel">Cancel</v-btn>
       <v-btn color="primary" variant="elevated" @click="copyContents">Share</v-btn>
-      <v-btn color="success" variant="elevated" @click="submit">Save</v-btn>
+      <v-btn color="success" variant="elevated" :loading="saving" @click="submit">Save</v-btn>
     </div>
 
     <v-snackbar v-model="snack" :timeout="4000" :color="snackColor">
@@ -39,6 +39,9 @@ const QTJournalEditorComponent = ref()
 const date = new Date()
 const { snack, snackColor, snackText, showSnack } = useSnackbar()
 const showDiscardDraftButton = ref(false)
+// True from the first tap on Save until it fails, or for good once it works
+// (the page is then on its way out).
+const saving = ref(false)
 
 // require-verified (middleware) owns the security gate now - two page-level
 // approaches were tried here first (an onMounted probe, then a
@@ -80,8 +83,14 @@ function copyContents() {
 }
 
 async function submit() {
+  // Set before the first await: a double tap used to save the entry twice.
+  if (saving.value) return
+  saving.value = true
   const valid = await QTJournalEditorComponent.value.checkValidation()
-  if (!valid) return
+  if (!valid) {
+    saving.value = false
+    return
+  }
 
   const entry = QTJournalEditorComponent.value.getEntry()
   const ok = await journalStore.createEntry({
@@ -97,6 +106,7 @@ async function submit() {
     QTJournalEditorComponent.value.clearDraft()
     router.push('/journalList')
   } else {
+    saving.value = false
     showDiscardDraftButton.value = false
     showSnack(withErrorRef("Couldn't save your entry — your draft is safe, please try again."), 'error')
   }

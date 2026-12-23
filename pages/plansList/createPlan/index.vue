@@ -2,8 +2,8 @@
   <div>
     <PlanEditor ref="PlanEditorComponent" />
     <div class="d-flex flex-column flex-sm-row ga-2 mt-4">
-      <v-btn color="warning" variant="elevated" @click="cancelPlan">Cancel</v-btn>
-      <v-btn color="success" variant="elevated" @click="submitPlan">Create Plan</v-btn>
+      <v-btn color="warning" variant="elevated" :disabled="saving" @click="cancelPlan">Cancel</v-btn>
+      <v-btn color="success" variant="elevated" :loading="saving" @click="submitPlan">Create Plan</v-btn>
     </div>
     <v-snackbar v-model="snack" :timeout="4000" :color="snackColor">
       {{ snackText }}
@@ -21,11 +21,18 @@ const planStore = usePlanStore()
 const router = useRouter()
 
 const PlanEditorComponent = ref()
+const saving = ref(false)
 const { snack, snackColor, snackText, showSnack } = useSnackbar()
 
 async function submitPlan() {
+  // Set before the first await, so a double tap can't create the plan twice.
+  if (saving.value) return
+  saving.value = true
   const valid = await PlanEditorComponent.value.checkValidation()
-  if (!valid) return
+  if (!valid) {
+    saving.value = false
+    return
+  }
 
   const p = PlanEditorComponent.value.getPlan()
   const ok = await planStore.createPlan({
@@ -37,6 +44,7 @@ async function submitPlan() {
   if (ok) {
     router.push('/plansList')
   } else {
+    saving.value = false
     // Stay on the page so nothing typed into the editor is lost.
     showSnack(withErrorRef("Couldn't create your plan - please try again."), 'error')
   }
