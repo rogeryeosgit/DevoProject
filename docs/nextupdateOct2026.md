@@ -7,7 +7,7 @@
 - Deployed 23 Oct 2026: Rounds A and B, the journal-entry page fix (`fe52fe1`) and the 5s database timeout.
 - **Done 23 Dec 2026, pushed to rogeryeosgit, not deployed yet: Round R** (security updates and small bugs
   found in the production logs), see the table below.
-- **Done 23 Dec 2026, committed locally only: C2 and the journal Cancel confirmation.**
+- **Done 23 Dec 2026, pushed to rogeryeosgit, not deployed yet: C2 and the journal Cancel confirmation.**
 - **Next: Phase 1, C3** (the last step of Round C), see "Phase 1 rounds" below.
 - **Phase 0:** done, except item 1 (struck out by Roger).
 
@@ -41,7 +41,7 @@
 | | extra | Dev server reloaded error pages forever (`ignore: ['logs/**']`) | ✅ `cb029d7` |
 | | extra | Database calls fail after 5s (was 30s); first connection retried | ✅ `7d30d7a` |
 | **R: updates and log finds (23 Dec)** | R1 | Security updates by hand (Dependabot #69-#75, PRs closed). One critical `mongodb` alert stays open until Mongoose 9 or a `mongodb://` connection string: see `docs/dependency-upgrade-plan.md`, "Update 2026-12-23" | ✅ `0984bc7` |
-| | R2 | Logged-out visitors go to the login page and then on to the page they wanted (was a 404); people still signed in are sent straight back | ✅ `950d822` |
+| | R2 | Logged-out visitors go to the login page and then on to the page they wanted (was a 404); people still signed in are sent straight back. A message says why they need to log in | ✅ `950d822`, `a26f61d` |
 | | R3 | A double tap on Save stored a journal entry (or new plan) twice. **Existing duplicates in production are not cleaned up** | ✅ `78d5bca` |
 | | R4 | `/api/health` waits up to 2s for the first connection on a cold start (was a false 503) | ✅ `6ed96dc` |
 | | R5 | "Reload the app after a deploy replaced its code files" | ✅ dropped: Nuxt already does it (tested 23 Dec: a missing file reloads the page once and it recovers; the error is only logged first) |
