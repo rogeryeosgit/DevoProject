@@ -15,6 +15,12 @@
       <v-btn color="success" variant="elevated" :loading="saving" @click="submit">Save</v-btn>
     </div>
 
+    <DiscardEntryDialog
+      v-model="discardDialog"
+      text="This entry hasn't been saved. If you discard it, what you've written will be lost."
+      @discard="discardAndLeave"
+    />
+
     <v-snackbar v-model="snack" :timeout="4000" :color="snackColor">
       {{ snackText }}
       <template v-slot:actions>
@@ -42,6 +48,7 @@ const showDiscardDraftButton = ref(false)
 // True from the first tap on Save until it fails, or for good once it works
 // (the page is then on its way out).
 const saving = ref(false)
+const discardDialog = ref(false)
 
 // require-verified (middleware) owns the security gate now - two page-level
 // approaches were tried here first (an onMounted probe, then a
@@ -113,6 +120,15 @@ async function submit() {
 }
 
 function cancel() {
+  if (QTJournalEditorComponent.value.hasUnsavedChanges()) {
+    discardDialog.value = true
+    return
+  }
+  discardAndLeave()
+}
+
+function discardAndLeave() {
+  discardDialog.value = false
   QTJournalEditorComponent.value.clearDraft()
   router.push('/journalList')
 }

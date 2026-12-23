@@ -43,6 +43,12 @@
       </v-dialog>
     </div>
 
+    <DiscardEntryDialog
+      v-model="discardDialog"
+      text="Your changes to this entry haven't been saved. If you discard them, the entry stays as it was."
+      @discard="discardAndLeave"
+    />
+
     <v-snackbar v-model="snack" :timeout="4000" :color="snackColor">
       {{ snackText }}
       <template v-slot:actions>
@@ -65,6 +71,7 @@ const id = route.params.jid as string
 const QTJournalEditorComponent = ref()
 const updateDialog = ref(false)
 const deleteDialog = ref(false)
+const discardDialog = ref(false)
 const { snack, snackColor, snackText, showSnack } = useSnackbar()
 const showDiscardDraftButton = ref(false)
 
@@ -134,6 +141,15 @@ function copyContents() {
 }
 
 function cancel() {
+  if (QTJournalEditorComponent.value.hasUnsavedChanges()) {
+    discardDialog.value = true
+    return
+  }
+  discardAndLeave()
+}
+
+function discardAndLeave() {
+  discardDialog.value = false
   router.push('/journalList')
 }
 

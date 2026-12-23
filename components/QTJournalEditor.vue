@@ -83,6 +83,10 @@ const thoughtsRules = [(v: string) => !!v || 'Please journal down some thoughts'
 const appImpRules = [(v: string) => !!v || 'Please fill in an application for your life']
 
 let draftSaveTimer: ReturnType<typeof setTimeout> | undefined
+// Set once the page is done with this text (saved or discarded). The editor
+// stays mounted while the next page loads, and closing the tab in that gap
+// used to write the finished draft straight back. Typing again resumes saving.
+let draftFinished = false
 
 function getEntry() {
   return {
@@ -91,6 +95,14 @@ function getEntry() {
     applicationImplication: entryAppImp.value,
     passageReference: props.entryReference
   }
+}
+
+// Whether leaving now would lose something: text in a new entry, or edits to
+// an existing one.
+function hasUnsavedChanges(): boolean {
+  return entryTitle.value !== (props.propEntryTitle || '')
+    || entryThoughts.value !== (props.propEntryThoughts || '')
+    || entryAppImp.value !== (props.propEntryAppImp || '')
 }
 
 async function checkValidation(): Promise<boolean> {
@@ -141,12 +153,13 @@ function restoreDraftIfValid() {
 // keystroke.
 function queueDraftSave() {
   if (!props.draftKey) return
+  draftFinished = false
   clearTimeout(draftSaveTimer)
   draftSaveTimer = setTimeout(() => saveDraftNow(), DRAFT_DEBOUNCE_MS)
 }
 
 function saveDraftNow() {
-  if (!props.draftKey) return
+  if (!props.draftKey || draftFinished) return
   if (!entryTitle.value && !entryThoughts.value && !entryAppImp.value) {
     localStorage.removeItem(props.draftKey)
     return
@@ -168,6 +181,7 @@ function flushDraft() {
 }
 
 function clearDraft() {
+  draftFinished = true
   clearTimeout(draftSaveTimer)
   if (props.draftKey) {
     localStorage.removeItem(props.draftKey)
@@ -208,6 +222,7 @@ onBeforeUnmount(() => {
 
 defineExpose({
   getEntry,
+  hasUnsavedChanges,
   checkValidation,
   clearDraft,
   discardDraft
