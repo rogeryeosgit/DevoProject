@@ -56,12 +56,13 @@
                   <PassagePicker
                     :ref="(el) => setPickerRef(row.day, el)"
                     :ppID="row.day"
-                    v-model="row.passage"
+                    v-model="pickedPassage[row.day]"
                     @ready="(v) => (pickerReady[row.day] = v)"
                     @can-advance="(v) => (pickerCanAdvance[row.day] = v)"
                   />
                 </v-card-text>
                 <v-card-actions class="flex-wrap justify-end">
+                  <v-btn v-if="row.passage !== NO_PASSAGE" color="error" variant="text" @click="clearDay(row.day)">Clear</v-btn>
                   <v-btn color="warning" variant="text" @click="cancelEdit(row.day)">Cancel</v-btn>
                   <v-btn v-if="pickerCanAdvance[row.day]" color="indigo" variant="text" @click="pickerRefs[row.day]?.advance()">
                     Next
@@ -129,6 +130,9 @@ const selectedMonthNum = computed({
   }
 })
 
+// Shown for a day without a passage; such days are left out when saving.
+const NO_PASSAGE = '-- Enter Passage --'
+
 interface DayPassage {
   day: number
   passage: string
@@ -140,6 +144,9 @@ let sortedSubmitStore: Record<string, Record<string, string>> = {}
 
 const { snack, snackColor, snackText, showSnack } = useSnackbar()
 
+// What the picker currently points at, per day. Only Save copies it into the
+// plan, so Cancel leaves the day exactly as it was.
+const pickedPassage = ref<Record<number, string | undefined>>({})
 const dialogOpen = ref<Record<number, boolean>>({})
 const pickerReady = ref<Record<number, boolean>>({})
 const pickerCanAdvance = ref<Record<number, boolean>>({})
@@ -149,16 +156,35 @@ function setPickerRef(day: number, el: any) {
   pickerRefs[day] = el
 }
 
-function cancelEdit(day: number) {
-  showSnack('Canceled', 'error')
+function closeEdit(day: number) {
   dialogOpen.value[day] = false
   pickerRefs[day]?.reset()
+  delete pickedPassage.value[day]
+}
+
+function setPassage(day: number, passage: string) {
+  // Puts the month on screen into tempStore first, so this edit is reactive
+  // even for a month that had no passages yet.
+  tempStoreMonthPassages()
+  monthPassages.value[day - 1]!.passage = passage
+}
+
+function cancelEdit(day: number) {
+  showSnack('Canceled', 'error')
+  closeEdit(day)
 }
 
 function saveEdit(day: number) {
+  const passage = pickedPassage.value[day]
+  if (passage) setPassage(day, passage)
   showSnack('Data saved', 'success')
-  dialogOpen.value[day] = false
-  pickerRefs[day]?.reset()
+  closeEdit(day)
+}
+
+function clearDay(day: number) {
+  setPassage(day, NO_PASSAGE)
+  showSnack('Passage cleared', 'success')
+  closeEdit(day)
 }
 
 // Checking if the chosen month has any passages stored
@@ -186,7 +212,7 @@ const monthPassages = computed<DayPassage[]>(() => {
   if (!isTempStored()) {
     const currentMonthPassages: DayPassage[] = []
     for (let i = 1; i <= numDaysInCurrentMonth.value; i++) {
-      currentMonthPassages.push({ day: i, passage: '-- Enter Passage --' })
+      currentMonthPassages.push({ day: i, passage: NO_PASSAGE })
     }
     return currentMonthPassages
   }
@@ -200,7 +226,7 @@ function emptyPassageExtraction() {
   // Storing current active month
   const currentMonthObject: Record<string, string> = {}
   for (const row of monthPassages.value) {
-    if (row.passage !== '-- Enter Passage --') {
+    if (row.passage !== NO_PASSAGE) {
       currentMonthObject[row.day.toString()] = row.passage
     }
   }
@@ -213,7 +239,7 @@ function emptyPassageExtraction() {
     const otherMonthObject: Record<string, string> = {}
     const convertedKey = new Date(key).toString().substring(4, 7) + ' ' + new Date(key).toString().substring(11, 15)
     for (const row of monthRows) {
-      if (row.passage !== '-- Enter Passage --') {
+      if (row.passage !== NO_PASSAGE) {
         otherMonthObject[row.day.toString()] = row.passage
       }
     }
@@ -264,7 +290,7 @@ function initTempStore(): Record<string, DayPassage[]> {
     const numofDays = numDaysInMonth(monthToNumConvertor(key.slice(0, 3)), key.slice(4, 8))
     const currentMonthPassages: DayPassage[] = []
     for (let i = 1; i <= numofDays; i++) {
-      currentMonthPassages.push({ day: i, passage: '-- Enter Passage --' })
+      currentMonthPassages.push({ day: i, passage: NO_PASSAGE })
     }
 
     for (const [day, passage] of Object.entries(value)) {
