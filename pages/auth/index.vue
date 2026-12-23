@@ -54,6 +54,14 @@ import { sendPasswordResetEmail, type Auth } from 'firebase/auth'
 import { authContinueUrl } from '~/stores/user'
 
 const userStore = useUserStore()
+const route = useRoute()
+
+// Where login-check was sending this visitor before it brought them here.
+// Only a path within this app counts, never another site.
+const returnTo = (() => {
+  const target = route.query.redirect
+  return typeof target === 'string' && /^\/(?![/\\])/.test(target) ? target : null
+})()
 
 const lazyForm = ref()
 const showPassword = ref(false)
@@ -81,7 +89,26 @@ const emailRules = [
 //   (confirmed locally: userStore.error read back as null immediately after
 //   a call that had definitely 403'd).
 // A function's own direct return value can't be raced by either.
+let signingIn = false
+
+// Someone login-check sent here may only have lost their cookies, not their
+// Firebase session. Once plugins/firebase.client.ts has put that session back,
+// carry on to the page they wanted. Stops the moment they use the form, since
+// login() and friends own the navigation from then on (see above).
+if (returnTo) {
+  onMounted(() => {
+    watch(
+      () => userStore.isAuthenticated,
+      (isAuthenticated) => {
+        if (isAuthenticated && !signingIn) navigateTo(returnTo, { replace: true })
+      },
+      { immediate: true }
+    )
+  })
+}
+
 async function login() {
+  signingIn = true
   const ok = await userStore.authenticateUser({ isLogin: true, id: email.value, pwd: password.value })
   if (!ok) {
     // Most commonly /api/users/verify 403ing a still-pending-verification
@@ -91,10 +118,11 @@ async function login() {
     // registration flow for someone who's just trying to log in.
     return
   }
-  navigateTo('/')
+  navigateTo(returnTo ?? '/')
 }
 
 async function register() {
+  signingIn = true
   const ok = await userStore.authenticateUser({ isLogin: false, id: email.value, pwd: password.value })
   if (!ok) {
     // sendEmailVerification or the follow-up /api/users/register call failed
@@ -106,9 +134,10 @@ async function register() {
 }
 
 async function loginWithGoogle() {
+  signingIn = true
   const ok = await userStore.authenticateWithGoogle()
   if (!ok) return
-  navigateTo('/')
+  navigateTo(returnTo ?? '/')
 }
 
 async function passwordReset() {
