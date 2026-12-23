@@ -5,9 +5,9 @@
   the free Atlas cluster and nightly backups (`docs/cloud-run-migration-plan.md`, `docs/backups.md`,
   `docs/database-cost-options.md`). The old server and the Flex cluster are deleted.
 - Deployed 23 Oct 2026: Rounds A and B, the journal-entry page fix (`fe52fe1`) and the 5s database timeout.
-- **Done 23 Dec 2026, pushed to rogeryeosgit, not deployed yet: Round R** (security updates and small bugs
+- **Done 23 Dec 2026, deployed to production: Round R** (security updates and small bugs
   found in the production logs), see the table below.
-- **Done 23 Dec 2026, pushed to rogeryeosgit, not deployed yet: C2 and the journal Cancel confirmation.**
+- **Done 23 Dec 2026, deployed to production (`8d263a0`): C2 and the journal Cancel confirmation.**
 - **Next: Phase 1, C3** (the last step of Round C), see "Phase 1 rounds" below.
 - **Phase 0:** done, except item 1 (struck out by Roger).
 
