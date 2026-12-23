@@ -43,7 +43,7 @@
       </v-dialog>
     </div>
 
-    <DiscardEntryDialog
+    <DiscardDialog
       v-model="discardDialog"
       text="Your changes to this entry haven't been saved. If you discard them, the entry stays as it was."
       @discard="discardAndLeave"
@@ -71,7 +71,6 @@ const id = route.params.jid as string
 const QTJournalEditorComponent = ref()
 const updateDialog = ref(false)
 const deleteDialog = ref(false)
-const discardDialog = ref(false)
 const { snack, snackColor, snackText, showSnack } = useSnackbar()
 const showDiscardDraftButton = ref(false)
 
@@ -109,16 +108,14 @@ const retrievedEntry = computed(() => {
   }
 })
 
-// Fires only on in-app navigation away from this route (Cancel, a successful
-// Update, Delete, clicking elsewhere in the nav) - NOT on a hard refresh or
-// tab close, since those tear the page down entirely rather than going
-// through vue-router. So: deliberately leaving always discards the draft (the
-// next visit shows the official saved entry), while an accidental
-// refresh/close still recovers it, since the draft was never cleared in that
-// case.
-onBeforeRouteLeave(() => {
-  QTJournalEditorComponent.value?.clearDraft()
-})
+// Leaving within the app (Cancel, the menu, Back) asks first if there are
+// unsaved edits, then discards the draft, so the next visit shows the saved
+// entry. A hard refresh or tab close doesn't go through vue-router, so it
+// keeps the draft and an accidental one still recovers the edits.
+const { discardDialog, allowLeave, discardAndLeave } = useUnsavedChangesGuard(
+  () => !!QTJournalEditorComponent.value?.hasUnsavedChanges(),
+  () => QTJournalEditorComponent.value?.clearDraft()
+)
 
 function onDraftRestored() {
   showSnack('Restored your unsaved draft', 'info')
@@ -141,15 +138,6 @@ function copyContents() {
 }
 
 function cancel() {
-  if (QTJournalEditorComponent.value.hasUnsavedChanges()) {
-    discardDialog.value = true
-    return
-  }
-  discardAndLeave()
-}
-
-function discardAndLeave() {
-  discardDialog.value = false
   router.push('/journalList')
 }
 
@@ -166,6 +154,7 @@ async function updateEntry() {
   })
 
   if (ok) {
+    allowLeave()
     router.push('/journalList')
   } else {
     showDiscardDraftButton.value = false
@@ -179,6 +168,7 @@ async function deleteEntry() {
   deleteDialog.value = false
   const ok = await journalStore.deleteEntry(id)
   if (ok) {
+    allowLeave()
     router.push('/journalList')
   } else {
     showDiscardDraftButton.value = false

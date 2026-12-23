@@ -23,6 +23,8 @@
         </v-card>
       </v-dialog>
     </div>
+    <DiscardDialog v-model="discardDialog" text="Your changes to this plan haven't been saved. If you discard them, the plan stays as it was." @discard="discardAndLeave" />
+
     <v-snackbar v-model="snack" :timeout="4000" :color="snackColor">
       {{ snackText }}
       <template v-slot:actions>
@@ -44,6 +46,9 @@ const id = route.params.pid as string
 const updateDialog = ref(false)
 const PlanEditorComponent = ref()
 const { snack, snackColor, snackText, showSnack } = useSnackbar()
+const { discardDialog, allowLeave, discardAndLeave } = useUnsavedChangesGuard(
+  () => !!PlanEditorComponent.value?.hasUnsavedChanges()
+)
 
 // Fetches this one plan directly (with its full passages) rather than relying
 // on the plans-list store, which only ever carries the trimmed list-view
@@ -75,6 +80,7 @@ async function updatePlan() {
     showSnack(withErrorRef("Couldn't save your changes to this plan - please try again."), 'error')
     return
   }
+  allowLeave()
   await passageStore.refreshPassage()
   router.push('/plansList')
 }

@@ -15,8 +15,10 @@
       <v-btn color="success" variant="elevated" :loading="saving" @click="submit">Save</v-btn>
     </div>
 
-    <DiscardEntryDialog
+    <DiscardDialog
       v-model="discardDialog"
+      title="Discard your writing?"
+      keep-label="Keep writing"
       text="This entry hasn't been saved. If you discard it, what you've written will be lost."
       @discard="discardAndLeave"
     />

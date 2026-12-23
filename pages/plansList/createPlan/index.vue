@@ -5,6 +5,8 @@
       <v-btn color="warning" variant="elevated" :disabled="saving" @click="cancelPlan">Cancel</v-btn>
       <v-btn color="success" variant="elevated" :loading="saving" @click="submitPlan">Create Plan</v-btn>
     </div>
+    <DiscardDialog v-model="discardDialog" text="This plan hasn't been created yet. If you discard it, what you've entered will be lost." @discard="discardAndLeave" />
+
     <v-snackbar v-model="snack" :timeout="4000" :color="snackColor">
       {{ snackText }}
       <template v-slot:actions>
@@ -23,6 +25,9 @@ const router = useRouter()
 const PlanEditorComponent = ref()
 const saving = ref(false)
 const { snack, snackColor, snackText, showSnack } = useSnackbar()
+const { discardDialog, allowLeave, discardAndLeave } = useUnsavedChangesGuard(
+  () => !!PlanEditorComponent.value?.hasUnsavedChanges()
+)
 
 async function submitPlan() {
   // Set before the first await, so a double tap can't create the plan twice.
@@ -42,6 +47,7 @@ async function submitPlan() {
     passages: p.passages
   })
   if (ok) {
+    allowLeave()
     router.push('/plansList')
   } else {
     saving.value = false

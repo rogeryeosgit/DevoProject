@@ -221,6 +221,9 @@ const monthPassages = computed<DayPassage[]>(() => {
 
 // preparing for submission, get tempstore and current month
 function emptyPassageExtraction() {
+  // Start clean: months kept from an earlier call (a save that failed, or
+  // hasUnsavedChanges) would override what's in the editor now.
+  for (const key of Object.keys(submitStore)) delete submitStore[key]
   const monthKey = displayMonthInUTCFormat.value
 
   // Storing current active month
@@ -312,5 +315,16 @@ async function checkValidation(): Promise<boolean> {
   return valid
 }
 
-defineExpose({ getPlan, checkValidation })
+// Compared as the plan would be saved, so just browsing months isn't a change.
+function currentContents(): string {
+  const { planName, description, passages } = getPlan()
+  return JSON.stringify([planName, description, passages])
+}
+const savedContents = currentContents()
+
+function hasUnsavedChanges(): boolean {
+  return currentContents() !== savedContents
+}
+
+defineExpose({ getPlan, checkValidation, hasUnsavedChanges })
 </script>
