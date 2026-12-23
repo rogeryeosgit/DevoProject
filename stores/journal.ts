@@ -2,8 +2,14 @@
 // index based on the *local* calendar day, so consecutive days always differ
 // by exactly 1 regardless of daylight-saving shifts.
 export function toDayIndex(input: string | Date): number {
-  const d = new Date(input)
+  const d = toLocalDate(input)
   return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000)
+}
+
+// The day an entry counts for: the writer's own calendar day where it was
+// stored, otherwise the moment it was written, in the viewer's timezone.
+export function entryDay(entry: { day?: string; date: string | Date }): string | Date {
+  return entry.day ?? entry.date
 }
 
 function uniqueSortedDays(dates: (string | Date)[]): number[] {
@@ -106,7 +112,7 @@ export const useJournalStore = defineStore('journal', {
         // List is newest-first from the server; unshift keeps a freshly-created
         // entry visible at the top without a refetch.
         this.qtEntries.unshift(entry)
-        this.entryDates.push(entry.date)
+        this.entryDates.push(entryDay(entry))
         return true
       } catch (e) {
         reportClientError('journal: save failed', e)
@@ -161,7 +167,7 @@ export const useJournalStore = defineStore('journal', {
       try {
         this.entryDates = await authFetch('/api/qtJournalEntries', {
           params: { creatorEmail: userStore.userID, mode: 'dates' }
-        }).then((dates: any[]) => dates.map((d) => d.date))
+        }).then((dates: any[]) => dates.map(entryDay))
         return true
       } catch (e) {
         // Swallowed in general - both callers treat the streak/dates fetch as
@@ -210,7 +216,7 @@ export const useJournalStore = defineStore('journal', {
           // Remove exactly one date matching this entry's calendar day. Which
           // duplicate gets removed doesn't matter for streak correctness - the
           // getters only care whether at least one entry remains for that day.
-          const idx = this.entryDates.findIndex((d) => toDayIndex(d) === toDayIndex(entry.date))
+          const idx = this.entryDates.findIndex((d) => toDayIndex(d) === toDayIndex(entryDay(entry)))
           if (idx !== -1) this.entryDates.splice(idx, 1)
         }
         return true

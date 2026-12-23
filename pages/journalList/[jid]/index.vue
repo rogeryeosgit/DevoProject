@@ -3,7 +3,7 @@
     <QTJournalEditor
       ref="QTJournalEditorComponent"
       :entryPassageContents="passageContents"
-      :entryDate="retrievedEntry.date"
+      :entryDate="entryDay(retrievedEntry)"
       :entryReference="retrievedEntry.passageReference"
       :propEntryTitle="retrievedEntry.title"
       :propEntryThoughts="retrievedEntry.thoughts"
@@ -60,6 +60,8 @@
 </template>
 
 <script setup lang="ts">
+import { entryDay } from '~/stores/journal'
+
 definePageMeta({ middleware: ['check-auth', 'login-check'] })
 
 const route = useRoute()

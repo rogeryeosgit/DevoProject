@@ -10,7 +10,7 @@
       :key="i._id"
       :entryID="i._id"
       :entryTitle="i.title"
-      :entryDate="i.date"
+      :entryDate="entryDay(i)"
       :entryPassageReference="i.passageReference"
       :entryThoughts="i.thoughts"
       @view-entry="viewSelectedEntry"
@@ -22,6 +22,8 @@
 </template>
 
 <script setup lang="ts">
+import { entryDay } from '~/stores/journal'
+
 definePageMeta({ middleware: ['check-auth', 'login-check'] })
 
 const userStore = useUserStore()

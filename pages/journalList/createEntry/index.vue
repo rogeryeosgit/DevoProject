@@ -34,6 +34,8 @@
 </template>
 
 <script setup lang="ts">
+import { toDayIndex } from '~/stores/journal'
+
 definePageMeta({ middleware: ['check-auth', 'login-check', 'require-verified'] })
 
 const userStore = useUserStore()
@@ -44,7 +46,9 @@ const router = useRouter()
 
 const QTJournalEditorComponent = ref()
 
-const date = new Date()
+// When this page was opened. The server decides the entry's day from it
+// (server/utils/entryDay.ts).
+const date = ref(new Date())
 const { snack, snackColor, snackText, showSnack } = useSnackbar()
 const showDiscardDraftButton = ref(false)
 // True from the first tap on Save until it fails, or for good once it works
@@ -66,6 +70,23 @@ onMounted(async () => {
   } catch (e) {
     reportClientError('new entry page: loading the chosen plan\'s passage failed', e)
   }
+})
+
+// A page left open overnight moves on to today's passage when the person comes
+// back to it, unless they've already written something about the old one.
+async function startNewDay() {
+  if (document.visibilityState !== 'visible' || saving.value) return
+  const now = new Date()
+  if (toDayIndex(now) === toDayIndex(date.value) || QTJournalEditorComponent.value?.hasUnsavedChanges()) return
+  if (await passageStore.refreshPassage()) date.value = now
+}
+onMounted(() => {
+  document.addEventListener('visibilitychange', startNewDay)
+  window.addEventListener('focus', startNewDay)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', startNewDay)
+  window.removeEventListener('focus', startNewDay)
 })
 
 const getPassageContents = computed(() => passageStore.todaysPassage)
@@ -104,7 +125,8 @@ async function submit() {
   const entry = QTJournalEditorComponent.value.getEntry()
   const ok = await journalStore.createEntry({
     creatorEmail: userStore.userID,
-    date,
+    date: date.value,
+    utcOffsetMinutes: -date.value.getTimezoneOffset(),
     passageReference: getReference.value,
     title: entry.title,
     thoughts: entry.thoughts,

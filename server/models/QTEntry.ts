@@ -9,6 +9,9 @@ const { fieldEncryption } = mongooseFieldEncryption
 export interface QTEntryDocument {
   creatorEmail: string
   date: Date
+  // The writer's own calendar day, YYYY-MM-DD (server/utils/entryDay.ts).
+  // Absent on entries from before 23 Dec 2026.
+  day?: string
   passageReference: string
   title: string
   thoughts: string
@@ -18,6 +21,7 @@ export interface QTEntryDocument {
 const QTEntrySchema = new Schema<QTEntryDocument>({
   creatorEmail: { type: String, required: true, lowercase: true, trim: true },
   date: { type: Date, required: true },
+  day: { type: String },
   passageReference: { type: String, required: true, trim: true },
   title: { type: String, required: true, trim: true },
   thoughts: { type: String, required: true, trim: true },

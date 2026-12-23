@@ -1,6 +1,7 @@
 import { QTEntryModel } from '../../models/QTEntry'
 import { checkUser } from '../../utils/auth'
 import { requirePassageReference } from '../../utils/validate'
+import { resolveEntryDay } from '../../utils/entryDay'
 import { logger } from '../../utils/logger'
 
 export default defineEventHandler(async (event) => {
@@ -11,7 +12,7 @@ export default defineEventHandler(async (event) => {
 
   const entry = await QTEntryModel.create({
     creatorEmail: email,
-    date: body.date,
+    ...resolveEntryDay(body.date, body.utcOffsetMinutes),
     passageReference: requirePassageReference(body.passageReference),
     title: body.title,
     thoughts: body.thoughts,

@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
   // encrypted field) and a tiny payload, independent of the list's pagination
   // below so streaks always reflect the user's entire history.
   if (query.mode === 'dates') {
-    return await QTEntryModel.find({ creatorEmail }).select('date -_id').lean()
+    return await QTEntryModel.find({ creatorEmail }).select('date day -_id').lean()
   }
 
   const limit = clampInt(query.limit, DEFAULT_LIMIT, 1, MAX_LIMIT)
@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
   // `thoughts` comes back still-encrypted (the marker isn't projected in by
   // default the way _id is).
   const docs = await QTEntryModel.find({ creatorEmail })
-    .select('title date passageReference thoughts __enc_thoughts')
+    .select('title date day passageReference thoughts __enc_thoughts')
     .sort({ date: -1 })
     .skip(skip)
     .limit(limit + 1)

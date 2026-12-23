@@ -13,7 +13,7 @@
 const props = defineProps<{
   entryID: string
   entryTitle: string
-  entryDate: string
+  entryDate: string | Date
   entryPassageReference: string
   entryThoughts: string
 }>()
