@@ -25,11 +25,13 @@ export default defineEventHandler((event) => {
     'content-security-policy-report-only': [
       "default-src 'self'",
       // Nuxt's page data and the analytics snippet are inline scripts.
-      "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://apis.google.com",
+      // Cloudflare adds its visitor statistics (Web Analytics) to our pages on
+      // the way out; it isn't in this repo. Kept on purpose (Roger, 23 Dec 2026).
+      "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://apis.google.com https://static.cloudflareinsights.com",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: https://*.google-analytics.com https://www.googletagmanager.com",
       "font-src 'self' data:",
-      "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com https://*.google-analytics.com https://*.analytics.google.com https://www.google.com https://www.googletagmanager.com",
+      "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com https://*.google-analytics.com https://*.analytics.google.com https://www.google.com https://www.googletagmanager.com https://cloudflareinsights.com",
       `frame-src https://${authDomain}`,
       "form-action 'self'",
       ENFORCED,
