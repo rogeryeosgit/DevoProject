@@ -153,7 +153,10 @@ export default defineNuxtConfig({
   // expires, so the burst-absorption stays but an expired entry can no
   // longer be served stale.
   routeRules: {
-    '/api/passages/today': { cache: { maxAge: 60, swr: false } }
+    '/api/passages/today': { cache: { maxAge: 60, swr: false } },
+    // Until 23 Dec 2026 people whose login cookies had run out were sent to
+    // /error, a page that never existed. Phones and bookmarks still reopen it.
+    '/error': { redirect: '/' }
   },
 
   // Server-only secrets are intentionally NOT read from process.env here — this file is

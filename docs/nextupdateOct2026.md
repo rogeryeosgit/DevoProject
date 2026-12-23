@@ -65,6 +65,7 @@
 | | D7 | Firebase API key and authorised domains: nothing to change for now (Roger, 23 Dec), see "D7 findings" below | ✅ closed |
 | | extra | The "QT App" title links to the home page, asking first if there's unsaved work (Roger, 23 Dec) | ✅ `0d79c47` |
 | | extra | Passage text kept in MongoDB for up to a day, at most 150 verses (ESV allows 500). 88% of ESV calls were repeats, because Cloud Run stopping idle instances emptied the in-memory cache. See "ESV passage store" in `CLAUDE.md` | ✅ `6f7ab25` |
+| | extra | `/error` goes to the home page. Before R2, people whose login cookies had run out (after about an hour) were sent to `/error`, and phones kept reopening it (reported by Roger, 23 Dec). Returning to every page after the cookies expire was tested: all fine | ✅ this commit |
 | **E: safety net (NEXT)** | E1 | CI on every push to `master`: build, typecheck, audit (`.github/workflows/ci.yml`) | ⬜ |
 | | E2 | `typeCheck` on in `nuxt.config.ts`; type the store state | ⬜ |
 | | E3 | Refresh outdated docs: README setup; Node version and endpoint list in `CLAUDE.md` | ⬜ |
