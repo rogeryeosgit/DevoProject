@@ -27,7 +27,7 @@
   "dependencies": {
     "@pinia/nuxt": "^1.0.1",
     "@vue/devtools-api": "^8.1.5",
-    "firebase": "^12.16.0",
+    "firebase": "^13.5.1",
     "firebase-admin": "^14.2.0",
     "mongoose": "^8.24.11",
     "mongoose-field-encryption": "^3.0.6",
